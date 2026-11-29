@@ -13,7 +13,7 @@ export function setAuthTab(tab) {
   $('#register-form').hidden = tab !== 'register';
   setAuthMessage('');
 }
-export function showAuth(tab = 'login') { hideBoot(); dom.authScreen.hidden = false; dom.app.hidden = true; setAuthTab(tab); }
+export function showAuth(tab = new URLSearchParams(location.search).has('invite') ? 'register' : 'login') { hideBoot(); dom.authScreen.hidden = false; dom.app.hidden = true; setAuthTab(tab); }
 export function showApp() { hideBoot(); dom.authScreen.hidden = true; dom.app.hidden = false; }
 export function updateIdentity() {
   const name = ps.currentProfile?.display_name || ps.currentUser?.user_metadata?.display_name || 'Your name';
@@ -40,11 +40,32 @@ export function toggleMobileSidebar() {
 // The page frame (login screen, sidebar, top bar) is built here once, so every page file stays tiny.
 // To add a section to the sidebar, add one line to NAV and one page file.
 const NAV = [
-  ['GENERAL', [['home', 'index.html', '⌂', 'Home'], ['profile', 'profile.html', '◉', 'My profile'], ['posts', 'posts.html', '▤', 'Posts'], ['friends', 'friends.html', '♧', 'Friends & followers'], ['messages', 'chats.html', '✉', 'Chats']]],
+  ['GENERAL', [['home', 'index.html', '⌂', 'Home'], ['profile', 'profile.html', '◉', 'My profile'], ['posts', 'posts.html', '▤', 'Posts'], ['friends', 'friends.html', '♧', 'Friends & followers'], ['people', 'people.html', '⌕', 'People'], ['messages', 'chats.html', '✉', 'Chats']]],
   ['MEDIA', [['images', 'media.html?type=images', '▧', 'Images'], ['videos', 'media.html?type=videos', '▷', 'Videos'], ['audio', 'media.html?type=audio', '♫', 'Audio']]],
   ['PERSONAL', [['projects', 'projects.html', '⌘', 'Projects & games'], ['movies', 'movies.html', '▣', 'Movies'], ['recommendations', 'recommendations.html', '↗', 'Recommendations']]],
   ['ACCOUNT', [['settings', 'settings.html', '⚙', 'Settings']]]
 ];
+// Phones get a bottom bar with four tabs. Everything else lives in a list on the Profile tab.
+const TABS = [['home', 'index.html', '⌂', 'Home'], ['messages', 'chats.html', '✉', 'Chats'], ['people', 'people.html', '⌕', 'People'], ['profile', 'profile.html', '◉', 'Profile']];
+export function tabFor(view) {
+  if (view === 'home' || view === 'messages' || view === 'people') return view;
+  return view === 'public-profile' ? 'people' : 'profile';
+}
+export function syncTabs() {
+  const active = tabFor(ps.currentView);
+  $$('.tab-link').forEach(a => { const on = a.dataset.view === active; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+function tabsMarkup() {
+  const active = tabFor(ps.currentView);
+  return TABS.map(([view, href, icon, label]) => `<a href="${esc(href)}" class="tab-link${view === active ? ' active' : ''}" data-view="${view}"><span class="tab-icon" aria-hidden="true">${icon}</span><span class="tab-label">${esc(label)}</span></a>`).join('');
+}
+// The list shown at the top of the Profile page on phones.
+export function hubMarkup() {
+  const skip = new Set(['home', 'profile', 'messages', 'people']);
+  const rows = NAV.flatMap(([, items]) => items).filter(([view]) => !skip.has(view))
+    .map(([view, href, icon, label]) => `<a href="${esc(href)}" class="hub-link" data-view="${view}"><span class="nav-icon">${icon}</span><span>${esc(label)}</span><span class="hub-arrow">›</span></a>`).join('');
+  return `<nav class="profile-hub" aria-label="More sections">${rows}<button type="button" class="hub-link hub-logout" data-logout><span class="nav-icon">↪</span><span>Log out</span></button></nav>`;
+}
 function navMarkup() {
   const activeView = ps.currentView === 'public-profile' ? 'profile' : ps.currentView;
   return NAV.map(([heading, items]) => `<p class="nav-heading">${esc(heading)}</p>` + items.map(([view, href, icon, label]) =>
@@ -76,6 +97,7 @@ export function renderShell() {
         <label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+"><small>Letters, numbers and underscores only.</small></label>
         <label>Email<input name="email" type="email" autocomplete="email" required></label>
         <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+        <label>Invite code<input name="invite_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" value="${esc(new URLSearchParams(location.search).get('invite') || '')}"><small>Ask the person who invited you. Leave it empty if the site is open to everyone.</small></label>
         <button class="button primary" type="submit">Create account</button>
       </form>
       <p id="auth-message" class="form-message" role="status"></p>
@@ -97,6 +119,7 @@ export function renderShell() {
       <div id="app-notice" class="app-notice" hidden></div>
       <section id="view-container" class="view-container" aria-live="polite"></section>
     </main>
+    <nav id="tabbar" class="tabbar" aria-label="Main">${tabsMarkup()}</nav>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>`);
 }

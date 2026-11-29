@@ -1,7 +1,7 @@
 // Your profile, other members' profiles and picture cropping.
 import { buildPostCards } from './posts.js';
 import { go } from './router.js';
-import { updateIdentity } from './shell.js';
+import { hubMarkup, updateIdentity } from './shell.js';
 import { dom, ps } from './state.js';
 import { adoptProfilePrefs } from './theme.js';
 import { entryBody, esc, field, initials, pageHead, safeHttpUrl, section, setBusy, toast } from './utils.js';
@@ -20,7 +20,7 @@ export async function renderProfile() {
   const coverUrl = safeHttpUrl(p.cover_url);
   const avatar = avatarUrl ? `<img src="${esc(avatarUrl)}" alt="Profile picture">` : esc(initials(p.display_name));
   const cover = coverUrl ? `<img class="profile-cover-preview" src="${esc(coverUrl)}" alt="Profile banner">` : '<div class="profile-cover-empty">No banner added yet</div>';
-  dom.viewContainer.innerHTML = pageHead('My profile', 'Edit your profile and choose the images people see when they visit your space.') +
+  dom.viewContainer.innerHTML = hubMarkup() + pageHead('My profile', 'Edit your profile and choose the images people see when they visit your space.') +
     `<div class="profile-cover-wrap">${cover}</div><div class="profile-header"><div class="avatar">${avatar}</div><div><h2>${esc(p.display_name)}</h2><p class="muted">@${esc(p.username)}</p><p>${esc(p.bio || 'No biography added yet.')}</p></div></div>` +
     `<div class="profile-image-controls"><form id="avatar-upload-form" class="content-form profile-upload-form"><h3>Profile picture</h3><p class="muted">Choose a square image if possible. JPG, PNG, WEBP or GIF, up to 10 MB.</p><label>Choose profile picture<input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button class="button" type="submit">Upload profile picture</button></form><form id="cover-upload-form" class="content-form profile-upload-form"><h3>Profile banner</h3><p class="muted">A wide image works best. JPG, PNG, WEBP or GIF, up to 10 MB.</p><label>Choose banner image<input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label><button class="button" type="submit">Upload banner</button></form></div>` +
     `<form id="profile-form" class="content-form"><h3>Edit profile details</h3>${field('Display name','display_name',p.display_name,'text','maxlength="60" required')}${field('Username','username',p.username,'text','minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required')}<label>Biography<textarea name="bio" maxlength="300">${esc(p.bio || '')}</textarea></label>${field('Website link','website',p.website || '', 'url','placeholder="https://"')}<label>Profile visibility<select name="profile_visibility"><option value="public" ${p.profile_visibility === 'public' ? 'selected' : ''}>Public</option><option value="friends" ${p.profile_visibility === 'friends' ? 'selected' : ''}>Friends only</option></select></label><button class="button primary" type="submit">Save profile</button></form>`;
@@ -34,7 +34,7 @@ export async function renderPublicProfile() {
     return;
   }
   const [{ data: posts, error: postError }, { data: friendship }, { data: following }, { data: iBlocked }, projectsRes, moviesRes, recsRes] = await Promise.all([
-    ps.supabase.from('posts').select('id,user_id,body,visibility,created_at').eq('user_id', person.id).order('created_at', { ascending: false }).limit(50),
+    ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').eq('user_id', person.id).order('created_at', { ascending: false }).limit(50),
     ps.supabase.from('friendships').select('id,status,requester_id,addressee_id').or(`and(requester_id.eq.${ps.currentUser.id},addressee_id.eq.${person.id}),and(requester_id.eq.${person.id},addressee_id.eq.${ps.currentUser.id})`).maybeSingle(),
     ps.supabase.from('follows').select('follower_id').eq('follower_id', ps.currentUser.id).eq('followed_id', person.id).maybeSingle(),
     ps.supabase.from('blocks').select('blocked_id').eq('blocker_id', ps.currentUser.id).eq('blocked_id', person.id).maybeSingle(),

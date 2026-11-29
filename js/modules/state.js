@@ -1,7 +1,7 @@
 // Shared state.
 import { viewFromLocation } from './routes.js';
 
-export const titles = { home:'Home', profile:'My profile', 'public-profile':'Member profile', posts:'Posts', friends:'Friends & followers', messages:'Chats', images:'Images', videos:'Videos', audio:'Audio', projects:'Projects & games', movies:'Movies', recommendations:'Recommendations', settings:'Settings' };
+export const titles = { home:'Home', profile:'My profile', 'public-profile':'Member profile', posts:'Posts', friends:'Friends & followers', people:'People', messages:'Chats', images:'Images', videos:'Videos', audio:'Audio', projects:'Projects & games', movies:'Movies', recommendations:'Recommendations', settings:'Settings' };
 export const PAGE_SIZE = 10;
 // Shared state for the whole app. Every module imports `ps` (personal space) and reads or writes its fields.
 // `dom` looks elements up when asked, because the page shell is built by JavaScript after the page loads.
@@ -13,6 +13,10 @@ export const ps = {
   currentProfile: null,
   currentView: viewFromLocation(titles),
   activeChatUser: params.get('chat'),
+  activeChatGroup: params.get('group'),
+  chatFriendIds: [],
+  groupChannel: null,
+  installPrompt: null,
   chatProfiles: {},
   viewedProfileId: params.get('member'),
   renderToken: 0,

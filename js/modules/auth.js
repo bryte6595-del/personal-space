@@ -26,7 +26,11 @@ export async function handleAuth(event, kind) {
       const displayName = String(fd.get('display_name') || '').trim();
       const username = String(fd.get('username') || '').trim().toLowerCase();
       if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error('Username must be 3–24 characters using letters, numbers and underscores.');
-      result = await ps.supabase.auth.signUp({ email, password, options: { data: { display_name: displayName, username }, emailRedirectTo: window.location.origin } });
+      const inviteCode = String(fd.get('invite_code') || '').trim();
+      const check = await ps.supabase.rpc('check_signup', { p_code: inviteCode });
+      // If the check is not set up yet (the v4 script has not been run), carry on; the database decides.
+      if (!check.error && check.data === false) throw new Error('That invite code is not valid, or it has already been used.');
+      result = await ps.supabase.auth.signUp({ email, password, options: { data: { display_name: displayName, username, invite_code: inviteCode }, emailRedirectTo: window.location.origin } });
       if (result.error) throw result.error;
       if (result.data.session) {
         ps.currentUser = result.data.user;
@@ -39,6 +43,6 @@ export async function handleAuth(event, kind) {
     }
   } catch (error) {
     const text = errorText(error);
-    setAuthMessage(kind === 'register' && /database error saving new user/i.test(text) ? 'That username is already taken. Please choose another one.' : text, true);
+    setAuthMessage(kind === 'register' && /database error saving new user/i.test(text) ? 'That username is already taken, or the invite code was just used up. Please try another username or ask for a new code.' : text, true);
   } finally { setBusy(formEl, false); }
 }

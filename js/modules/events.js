@@ -1,14 +1,16 @@
 // All clicks, typing and form submits are handled here, then passed to the right feature.
 import { handleAuth } from './auth.js';
 import { openChat, submitMessage } from './chats.js';
+import { addGroupMembers, createGroup, leaveGroup, openGroup, removeGroupMember, renameGroup, showNewGroupForm, toggleGroupPanel } from './groups.js';
+import { loadPeople } from './people.js';
 import { renderCollection, submitCollection, submitMedia } from './collections.js';
 import { acceptFriend, searchUser, sendFriendRequest } from './friends.js';
-import { buildPostCards, openPostImage, renderHome, submitEditComment, submitPost, submitPostComment, toggleCommentLike, togglePostLike } from './posts.js';
+import { buildPostCards, openPostImage, renderHome, submitEditComment, submitEditPost, submitPost, submitPostComment, toggleCommentLike, togglePostLike } from './posts.js';
 import { openProfileCropper, submitProfile, submitProfileImage } from './profile.js';
 import { loadNotificationPanel, setPostSeenAt, stopRealtime } from './realtime.js';
 import { go, renderView } from './router.js';
 import { viewFromLocation } from './routes.js';
-import { closeMobileSidebar, setAuthMessage, setAuthTab, showAuth, toggleMobileSidebar } from './shell.js';
+import { closeMobileSidebar, setAuthMessage, setAuthTab, showAuth, syncTabs, toggleMobileSidebar } from './shell.js';
 import { PAGE_SIZE, dom, ps, titles } from './state.js';
 import { setAccent, setMode, toggleMode } from './theme.js';
 import { $, $$, errorText, esc, openImageViewer, toast } from './utils.js';
@@ -19,6 +21,8 @@ export function bindEvents() {
     const params = new URLSearchParams(location.search);
     ps.viewedProfileId = params.get('member');
     ps.activeChatUser = params.get('chat');
+    ps.activeChatGroup = params.get('group');
+    syncTabs();
     $$('.nav-link').forEach(a => a.classList.toggle('active', a.dataset.view === ps.currentView));
     $('#breadcrumb').textContent = titles[ps.currentView];
     closeMobileSidebar();
@@ -51,10 +55,10 @@ export function bindEvents() {
   if (modeButton) { setMode(modeButton.dataset.setMode); return; }
   const accentButton = event.target.closest('[data-set-accent]');
   if (accentButton) { setAccent(accentButton.dataset.setAccent); return; }
-    if (event.target.closest('#logout-button')) { stopRealtime(); await ps.supabase.auth.signOut(); ps.currentUser = null; ps.currentProfile = null; showAuth(); return; }
+    if (event.target.closest('#logout-button, [data-logout]')) { stopRealtime(); await ps.supabase.auth.signOut(); ps.currentUser = null; ps.currentProfile = null; showAuth(); return; }
     if (event.target.closest('[data-action="retry"]')) { renderView(); return; }
     if (event.target.closest('[data-load-new-posts]')) { await renderHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    if (event.target.closest('[data-chat-back]')) { dom.viewContainer.classList.remove('has-active-chat'); ps.activeChatUser = null; history.replaceState({ view:'messages' }, '', 'chats.html'); return; }
+    if (event.target.closest('[data-chat-back]')) { dom.viewContainer.classList.remove('has-active-chat'); ps.activeChatUser = null; ps.activeChatGroup = null; ps.activeGroup = null; history.replaceState({ view:'messages' }, '', 'chats.html'); return; }
     if (event.target.closest('[data-toggle-emoji]')) { const picker = $('#message-emoji-picker'); if (picker) picker.hidden = !picker.hidden; return; }
     const insertEmoji = event.target.closest('[data-insert-emoji]'); if (insertEmoji) { const input = $('#message-form textarea[name=body]'); if (input && !input.disabled) { const start = input.selectionStart ?? input.value.length; const end = input.selectionEnd ?? input.value.length; input.value = input.value.slice(0,start) + insertEmoji.dataset.insertEmoji + input.value.slice(end); input.focus(); const pos = start + insertEmoji.dataset.insertEmoji.length; input.setSelectionRange(pos,pos); } const picker = $('#message-emoji-picker'); if (picker) picker.hidden = true; return; }
     const newPostAction = event.target.closest('[data-action="new-post"]');
@@ -80,6 +84,10 @@ export function bindEvents() {
     const likeButton = event.target.closest('[data-toggle-like]'); if (likeButton) { await togglePostLike(likeButton.dataset.toggleLike); return; }
     const commentLike = event.target.closest('[data-toggle-comment-like]'); if (commentLike) { await toggleCommentLike(commentLike.dataset.toggleCommentLike); return; }
     const likesButton = event.target.closest('[data-show-likes]'); if (likesButton) { const list = $(`[data-likers="${likesButton.dataset.showLikes}"]`); if (list) list.hidden = !list.hidden; return; }
+    const editPost = event.target.closest('[data-edit-post]');
+    if (editPost) { const form = $(`[data-edit-post-form="${editPost.dataset.editPost}"]`); if (form) { form.hidden = !form.hidden; if (!form.hidden) { const box = form.querySelector('textarea'); box.focus(); box.setSelectionRange(box.value.length, box.value.length); } } return; }
+    const cancelEditPost = event.target.closest('[data-cancel-edit-post]');
+    if (cancelEditPost) { const form = $(`[data-edit-post-form="${cancelEditPost.dataset.cancelEditPost}"]`); if (form) { form.reset(); form.hidden = true; } return; }
     const editComment = event.target.closest('[data-edit-comment]'); if (editComment) { const form = $(`[data-edit-comment-form="${editComment.dataset.editComment}"]`); if (form) { form.hidden = !form.hidden; if (!form.hidden) { const input = form.querySelector('input'); input.focus(); input.setSelectionRange(input.value.length,input.value.length); } } return; }
     const replyButton = event.target.closest('[data-reply-comment]'); if (replyButton) { const form = $(`[data-reply-form="${replyButton.dataset.replyComment}"]`); if (form) { form.hidden = !form.hidden; if (!form.hidden) form.querySelector('input')?.focus(); } return; }
     const deleteComment = event.target.closest('[data-delete-comment]'); if (deleteComment) { if (!confirm('Delete this comment?')) return; const { error } = await ps.supabase.from('post_comments').delete().eq('id', deleteComment.dataset.deleteComment).eq('user_id', ps.currentUser.id); if (error) toast(error.message); else { toast('Comment deleted.'); renderView(); } return; }
@@ -87,7 +95,7 @@ export function bindEvents() {
     if (loadMore && ps.feedContext) {
       loadMore.disabled = true; loadMore.textContent = 'Loading…';
       try {
-        const { data: more, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at').in('user_id', ps.feedContext.ids).order('created_at', { ascending: false }).range(ps.feedContext.offset, ps.feedContext.offset + PAGE_SIZE - 1);
+        const { data: more, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').in('user_id', ps.feedContext.ids).order('created_at', { ascending: false }).range(ps.feedContext.offset, ps.feedContext.offset + PAGE_SIZE - 1);
         if (error) throw error;
         const rows = more || [];
         if (rows.length) loadMore.parentElement.insertAdjacentHTML('beforebegin', await buildPostCards(rows, { allowDelete: ps.feedContext.kind === 'mine' }));
@@ -134,12 +142,24 @@ export function bindEvents() {
     const messageUser = event.target.closest('[data-message-user]'); if (messageUser) { const targetId = messageUser.dataset.messageUser; go('messages', { chat: targetId }); return; }
     const friendTab = event.target.closest('[data-friend-tab]'); if (friendTab) { $$('[data-friend-tab]').forEach(b => b.classList.toggle('active', b === friendTab)); $$('[data-friend-section]').forEach(panel => { panel.hidden = panel.dataset.friendSection !== friendTab.dataset.friendTab; }); return; }
     const decline = event.target.closest('[data-decline-friend], [data-cancel-friend]'); if (decline) { const id = decline.dataset.declineFriend || decline.dataset.cancelFriend; if (!confirm(decline.hasAttribute('data-decline-friend') ? 'Decline this friend request?' : 'Cancel this sent request?')) return; const { error } = await ps.supabase.from('friendships').delete().eq('id', id); toast(error ? error.message : 'Request removed.'); if (!error) renderView(); return; }
+    if (event.target.closest('[data-new-group]')) { showNewGroupForm(); return; }
+    const chatGroup = event.target.closest('[data-chat-group]'); if (chatGroup) { await openGroup(chatGroup.dataset.chatGroup); return; }
+    if (event.target.closest('[data-group-info]')) { toggleGroupPanel(); return; }
+    const groupRemove = event.target.closest('[data-group-remove]'); if (groupRemove) { await removeGroupMember(groupRemove.dataset.groupRemove); return; }
+    if (event.target.closest('[data-group-leave]')) { await leaveGroup(); return; }
+    if (event.target.closest('#install-app')) { const p = ps.installPrompt; if (p) { p.prompt(); await p.userChoice.catch(() => {}); ps.installPrompt = null; event.target.closest('#install-app').hidden = true; } return; }
     const chat = event.target.closest('[data-chat-user]'); if (chat) { await openChat(chat.dataset.chatUser); return; }
     const delMedia = event.target.closest('[data-delete-media]'); if (delMedia) { if (!confirm('Delete this media item?')) return; const path = delMedia.dataset.storagePath; if (path) { const r = await ps.supabase.storage.from('user-media').remove([path]); if (r.error) return toast(r.error.message); } const r = await ps.supabase.from('media_items').delete().eq('id', delMedia.dataset.deleteMedia).eq('user_id', ps.currentUser.id); toast(r.error ? r.error.message : 'Media deleted.'); if (!r.error) renderView(); return; }
     const delEntry = event.target.closest('[data-delete-entry]'); if (delEntry) { if (!confirm('Delete this entry?')) return; const { error } = await ps.supabase.from(delEntry.dataset.table).delete().eq('id', delEntry.dataset.deleteEntry).eq('user_id', ps.currentUser.id); toast(error ? error.message : 'Entry deleted.'); if (!error) renderCollection(delEntry.dataset.table); return; }
     if (event.target.closest('#reset-password')) { const { error } = await ps.supabase.auth.resetPasswordForEmail(ps.currentUser.email, { redirectTo: window.location.origin }); toast(error ? error.message : 'Password reset email requested.'); }
   });
+  let peopleTimer = null;
   document.addEventListener('input', event => {
+    if (event.target.matches('#people-search')) {
+      const text = event.target.value;
+      window.clearTimeout(peopleTimer);
+      peopleTimer = window.setTimeout(() => loadPeople(text), 300);
+    }
     if (event.target.matches('#message-friend-search')) {
       const query = event.target.value.trim().toLowerCase();
       let shown = 0;
@@ -175,10 +195,15 @@ export function bindEvents() {
       else if (form.id === 'post-form') await submitPost(form);
       else if (form.matches('[data-comment-form], [data-reply-form]')) await submitPostComment(form);
       else if (form.matches('[data-edit-comment-form]')) await submitEditComment(form);
+      else if (form.matches('[data-edit-post-form]')) await submitEditPost(form);
       else if (form.id === 'user-search') await searchUser(form);
       else if (form.id === 'collection-form') await submitCollection(form);
       else if (form.id === 'media-form') await submitMedia(form);
       else if (form.id === 'message-form') await submitMessage(form);
+      else if (form.id === 'people-form') await loadPeople($('#people-search').value);
+      else if (form.id === 'group-create-form') await createGroup(form);
+      else if (form.id === 'group-add-form') await addGroupMembers(form);
+      else if (form.id === 'group-rename-form') await renameGroup(form);
     } catch (error) { toast(errorText(error)); }
   });
   $('#forgot-password').addEventListener('click', async () => {

@@ -62,3 +62,36 @@ export function openImageViewer(images, initialIndex = 0) {
   document.addEventListener('keydown', keyHandler);
   document.body.append(modal); show();
 }
+
+// Shrinks big photos before upload, so they load fast and use little of the free storage.
+// Phone photos are often 4000 pixels wide; 1600 is plenty for a website. GIFs are left alone so they keep moving.
+// If anything goes wrong, the original file is used.
+export async function prepareImage(file, maxSide = 1600) {
+  try {
+    if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || typeof createImageBitmap !== 'function') return file;
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size <= 1.5 * 1024 * 1024) { bitmap.close?.(); return file; }
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const toBlob = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    let blob = await toBlob('image/webp', 0.82);
+    if (!blob || blob.type !== 'image/webp') {
+      // Older Safari cannot save WEBP. Use JPEG on a white background instead.
+      ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
+      blob = await toBlob('image/jpeg', 0.84);
+    }
+    bitmap.close?.();
+    if (!blob || blob.size >= file.size) return file;
+    const extension = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const base = (file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
+    return new File([blob], `${base}.${extension}`, { type: blob.type, lastModified: Date.now() });
+  } catch (error) {
+    console.warn('Could not resize image, using the original:', error);
+    return file;
+  }
+}

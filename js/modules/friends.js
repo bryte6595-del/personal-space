@@ -25,7 +25,7 @@ export async function renderFriends() {
   const personRows = (rows, getId, action = '') => rows.length ? `<ul class="plain-list">${rows.map(row => { const id = getId(row); return `<li class="connection-row">${profileLink({ id, ...(byId[id] || {}) })}<span class="connection-actions">${action ? action(row, id) : ''}</span></li>`; }).join('')}</ul>` : empty('Nothing here yet.');
   const incomingHtml = personRows(incoming, x => x.requester_id, x => `<button class="button primary" data-accept-friend="${x.id}">Accept</button><button class="button subtle" data-decline-friend="${x.id}">Decline</button>`);
   const sentHtml = personRows(sent, x => x.addressee_id, x => `<span class="muted">Pending</span><button class="button subtle" data-cancel-friend="${x.id}">Cancel</button>`);
-  const friendsHtml = personRows(accepted, x => x.requester_id === ps.currentUser.id ? x.addressee_id : x.requester_id, id => `<button class="button subtle" data-chat-user="${id}">Message</button>`);
+  const friendsHtml = personRows(accepted, x => x.requester_id === ps.currentUser.id ? x.addressee_id : x.requester_id, id => `<button class="button subtle" data-message-user="${id}">Message</button>`);
   const followersHtml = personRows(followers, x => x.follower_id, (x, id) => `<button class="button subtle" data-toggle-follow="${id}">${following.some(f => f.followed_id === id) ? 'Unfollow' : 'Follow back'}</button>`);
   const followingHtml = personRows(following, x => x.followed_id);
   const blockedHtml = personRows(blocked, x => x.blocked_id, (x, id) => `<button class="button subtle" type="button" data-unblock-user="${id}">Unblock</button>`);

@@ -1,6 +1,6 @@
 // Media, Projects, Movies and Recommendations.
 import { dom, ps } from './state.js';
-import { empty, entryBody, esc, field, pageHead, safeHttpUrl, section, toast } from './utils.js';
+import { empty, entryBody, esc, field, pageHead, prepareImage, safeHttpUrl, section, toast } from './utils.js';
 
 export async function renderMedia(kind) {
   const label = { image: 'Images', video: 'Videos', audio: 'Audio' }[kind];
@@ -49,8 +49,9 @@ export async function submitCollection(form) {
 }
 export async function submitMedia(form) {
   const fd = new FormData(form);
-  const file = fd.get('file');
+  let file = fd.get('file');
   if (!file || !file.size) return toast('Choose a file first.');
+  if (ps.currentView === 'images') file = await prepareImage(file);
   if (file.size > 50 * 1024 * 1024) return toast('That file is larger than 50 MB.');
   const kind = ps.currentView === 'images' ? 'image' : ps.currentView === 'videos' ? 'video' : 'audio';
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');

@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { bindEvents } from './modules/events.js';
 import { refreshNotificationBadges, startRealtime, stopRealtime } from './modules/realtime.js';
 import { renderView } from './modules/router.js';
-import { syncAppearanceControls } from './modules/settings.js';
+import { showInstallButton, syncAppearanceControls } from './modules/settings.js';
 import { renderShell, setAuthMessage, showApp, showAuth } from './modules/shell.js';
 import { ps } from './modules/state.js';
 import { initTheme, onThemeChange } from './modules/theme.js';
@@ -41,4 +41,8 @@ async function boot() {
   if (ps.currentUser) { startRealtime(ps.currentUser.id); showApp(); await renderView(); refreshNotificationBadges(); }
   else showAuth();
 }
+// Install-on-phone: remember the browser's install offer so Settings can show an Install button.
+window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); ps.installPrompt = event; showInstallButton(); });
+window.addEventListener('appinstalled', () => { ps.installPrompt = null; showInstallButton(); });
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 boot().catch(error => { showAuth(); setAuthMessage(errorText(error), true); });

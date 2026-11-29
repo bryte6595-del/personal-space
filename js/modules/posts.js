@@ -1,7 +1,7 @@
 // Posts, likes, comments and the Home feed.
 import { renderView } from './router.js';
 import { PAGE_SIZE, dom, ps } from './state.js';
-import { $, empty, esc, loadMoreMarkup, openImageViewer, pageHead, profileLink, section, setBusy, toast } from './utils.js';
+import { $, empty, esc, loadMoreMarkup, openImageViewer, pageHead, prepareImage, profileLink, section, setBusy, toast } from './utils.js';
 
 export async function buildPostCards(posts, { allowDelete = false } = {}) {
   if (!posts?.length) return empty('No posts to show yet.');
@@ -53,7 +53,7 @@ export async function buildPostCards(posts, { allowDelete = false } = {}) {
     const like = likesByPost[post.id] || { count: 0, mine: false };
     const comments = commentsByPost[post.id] || [];
     const roots = comments.filter(c => !c.parent_comment_id);
-    return `<article class="post-card" data-post-card="${post.id}"><div class="post-card-head">${profileLink(author)}<div class="post-head-meta"><span class="post-meta">${new Date(post.created_at).toLocaleString()}</span><span class="post-visibility">${esc(post.visibility)}</span></div>${allowDelete && post.user_id === ps.currentUser.id ? `<button type="button" class="text-button" data-delete-post="${post.id}">Delete</button>` : ''}${post.user_id !== ps.currentUser.id ? `<button type="button" class="text-button report-link" data-report-user="${post.user_id}" data-report-post="${post.id}">Report</button>` : ''}</div>${post.body ? `<p class="post-body">${esc(post.body)}</p>` : ''}${gallery}<div class="post-engagement"><button type="button" class="text-button like-button${like.mine ? ' liked' : ''}" data-toggle-like="${post.id}" aria-pressed="${like.mine}">${like.mine ? '♥ Liked' : '♡ Like'}</button><button type="button" class="text-button likes-count" data-show-likes="${post.id}" data-like-count="${like.count}" ${like.count ? '' : 'disabled'}>${like.count} ${like.count === 1 ? 'like' : 'likes'}</button><span class="post-meta">${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}</span></div><div class="post-likers" data-likers="${post.id}" hidden>${(likersByPost[post.id] || []).map(person => profileLink(person)).join('')}</div><div class="post-comments">${roots.map(c => commentMarkup(c, comments)).join('')}<form class="comment-form" data-comment-form="${post.id}"><input name="body" maxlength="2000" placeholder="Write a comment…" required><button class="button" type="submit">Comment</button></form></div></article>`;
+    return `<article class="post-card" data-post-card="${post.id}"><div class="post-card-head">${profileLink(author)}<div class="post-head-meta"><span class="post-meta">${new Date(post.created_at).toLocaleString()}${post.updated_at && new Date(post.updated_at) - new Date(post.created_at) > 60000 ? ' · edited' : ''}</span><span class="post-visibility">${esc(post.visibility)}</span></div>${post.user_id === ps.currentUser.id ? `<button type="button" class="text-button" data-edit-post="${post.id}">Edit</button>` : ''}${allowDelete && post.user_id === ps.currentUser.id ? `<button type="button" class="text-button" data-delete-post="${post.id}">Delete</button>` : ''}${post.user_id !== ps.currentUser.id ? `<button type="button" class="text-button report-link" data-report-user="${post.user_id}" data-report-post="${post.id}">Report</button>` : ''}</div>${post.body ? `<p class="post-body">${esc(post.body)}</p>` : ''}${post.user_id === ps.currentUser.id ? `<form class="post-edit-form" data-edit-post-form="${post.id}" data-has-media="${media.length ? '1' : '0'}" hidden><label class="sr-only" for="edit-post-${post.id}">Edit post</label><textarea id="edit-post-${post.id}" name="body" maxlength="10000" rows="4">${esc(post.body || '')}</textarea><label>Who can see this?<select name="visibility">${[['public','Public'],['friends','Friends only'],['private','Private']].map(([v, l]) => `<option value="${v}"${post.visibility === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div class="form-actions"><button class="button primary" type="submit">Save changes</button><button class="button" type="button" data-cancel-edit-post="${post.id}">Cancel</button></div></form>` : ''}${gallery}<div class="post-engagement"><button type="button" class="text-button like-button${like.mine ? ' liked' : ''}" data-toggle-like="${post.id}" aria-pressed="${like.mine}">${like.mine ? '♥ Liked' : '♡ Like'}</button><button type="button" class="text-button likes-count" data-show-likes="${post.id}" data-like-count="${like.count}" ${like.count ? '' : 'disabled'}>${like.count} ${like.count === 1 ? 'like' : 'likes'}</button><span class="post-meta">${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}</span></div><div class="post-likers" data-likers="${post.id}" hidden>${(likersByPost[post.id] || []).map(person => profileLink(person)).join('')}</div><div class="post-comments">${roots.map(c => commentMarkup(c, comments)).join('')}<form class="comment-form" data-comment-form="${post.id}"><input name="body" maxlength="2000" placeholder="Write a comment…" required><button class="button" type="submit">Comment</button></form></div></article>`;
   }).join('')}</div>`;
 }
 export function openPostImage(button) {
@@ -121,6 +121,20 @@ export async function submitEditComment(form) {
   if (error) return toast(error.message);
   toast('Comment updated.'); renderView();
 }
+export async function submitEditPost(form) {
+  const id = form.dataset.editPostForm;
+  const fd = new FormData(form);
+  const body = String(fd.get('body') || '').trim();
+  const visibility = String(fd.get('visibility') || 'public');
+  if (!body && form.dataset.hasMedia !== '1') return toast('A post needs some text or an image.');
+  if (!['public','friends','private'].includes(visibility)) return toast('Choose who can see this post.');
+  setBusy(form, true, 'Saving…');
+  const { error } = await ps.supabase.from('posts').update({ body: body || null, visibility }).eq('id', id).eq('user_id', ps.currentUser.id);
+  setBusy(form, false);
+  if (error) return toast(error.message);
+  toast('Post updated.');
+  renderView();
+}
 export async function renderHome() {
   const [friendRows, followRows] = await Promise.all([
     ps.supabase.from('friendships').select('requester_id,addressee_id').eq('status', 'accepted').or(`requester_id.eq.${ps.currentUser.id},addressee_id.eq.${ps.currentUser.id}`),
@@ -129,7 +143,7 @@ export async function renderHome() {
   if (friendRows.error) throw friendRows.error;
   if (followRows.error) throw followRows.error;
   const feedIds = [...new Set([ps.currentUser.id, ...(friendRows.data || []).map(f => f.requester_id === ps.currentUser.id ? f.addressee_id : f.requester_id), ...(followRows.data || []).map(f => f.followed_id)])];
-  const { data: posts, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at').in('user_id', feedIds).order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
+  const { data: posts, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').in('user_id', feedIds).order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
   if (error) throw error;
   ps.feedContext = { kind: 'home', ids: feedIds, offset: (posts || []).length };
   const cards = (await buildPostCards(posts || [])) + loadMoreMarkup((posts || []).length);
@@ -149,7 +163,7 @@ export async function renderHome() {
     `<section class="section home-feed-panel"><details class="home-feed-details" open><summary class="section-title">Activity feed <span class="muted">Latest from you, friends and people you follow</span></summary><div class="home-feed-content">${cards}</div></details></section>`;
 }
 export async function renderPosts() {
-  const { data: posts, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at').eq('user_id', ps.currentUser.id).order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
+  const { data: posts, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').eq('user_id', ps.currentUser.id).order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
   if (error) throw error;
   ps.feedContext = { kind: 'mine', ids: [ps.currentUser.id], offset: (posts || []).length };
   const cards = (await buildPostCards(posts || [], { allowDelete: true })) + loadMoreMarkup((posts || []).length);
@@ -160,12 +174,15 @@ export async function renderPosts() {
 export async function submitPost(form) {
   const fd = new FormData(form);
   const body = String(fd.get('body') || '').trim();
-  const files = [...(form.querySelector('[name="images"]')?.files || [])];
+  let files = [...(form.querySelector('[name="images"]')?.files || [])];
   if (!body && !files.length) return toast('Write something or choose at least one image.');
   if (files.length > 5) return toast('You can add up to 5 images to one post.');
   const allowed = ['image/jpeg','image/png','image/webp','image/gif'];
+  for (const file of files) if (!allowed.includes(file.type)) return toast('Use JPG, PNG, WEBP or GIF images.');
+  setBusy(form, true, 'Preparing images…');
+  files = await Promise.all(files.map(file => prepareImage(file)));
+  setBusy(form, false);
   for (const file of files) {
-    if (!allowed.includes(file.type)) return toast('Use JPG, PNG, WEBP or GIF images.');
     if (file.size > 10 * 1024 * 1024) return toast('Each image must be 10 MB or smaller.');
   }
   setBusy(form, true, 'Publishing…');

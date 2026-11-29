@@ -1,5 +1,6 @@
 // Live updates, online dots and notifications.
 import { openChat, renderChats } from './chats.js';
+import { groupUnreadCount, openGroup } from './groups.js';
 import { renderView } from './router.js';
 import { ps } from './state.js';
 import { $, $$, errorText, esc, isTypingInView, toast } from './utils.js';
@@ -7,6 +8,8 @@ import { $, $$, errorText, esc, isTypingInView, toast } from './utils.js';
 export function stopRealtime() {
   if (ps.realtimeRefreshTimer) window.clearTimeout(ps.realtimeRefreshTimer);
   ps.realtimeRefreshTimer = null;
+  if (ps.groupChannel) ps.supabase.removeChannel(ps.groupChannel);
+  ps.groupChannel = null;
   if (ps.realtimeChannel) ps.supabase.removeChannel(ps.realtimeChannel);
   ps.realtimeChannel = null;
   if (ps.presenceChannel) ps.supabase.removeChannel(ps.presenceChannel);
@@ -47,7 +50,7 @@ export function scheduleRealtimeRefresh(payload) {
   }
   else if (table === 'post_likes' || table === 'post_comment_likes') return;
   else if (['post_media','post_comments'].includes(table)) relevant = ['home','posts','public-profile'].includes(ps.currentView);
-  else if (table === 'friendships' || table === 'follows') relevant = ps.currentView === 'friends' || ps.currentView === 'public-profile';
+  else if (table === 'friendships' || table === 'follows') relevant = ps.currentView === 'friends' || ps.currentView === 'public-profile' || ps.currentView === 'people';
   else if (table === 'profiles') relevant = (ps.currentView === 'profile' && row.id === ps.currentUser.id) || (ps.currentView === 'public-profile' && row.id === ps.viewedProfileId);
   else if (table === 'media_items') relevant = (row.user_id === ps.currentUser.id) && ['images','videos','audio'].includes(ps.currentView);
   else if (['projects','movies','recommendations'].includes(table)) relevant = ps.currentView === table && row.user_id === ps.currentUser.id;
@@ -84,7 +87,8 @@ export async function refreshNotificationBadges() {
       ps.supabase.from('friendships').select('id', { count:'exact', head:true }).eq('addressee_id', ps.currentUser.id).eq('status', 'pending'),
       ps.supabase.from('follows').select('followed_id').eq('follower_id', ps.currentUser.id)
     ]);
-    const unread = messages.count || 0;
+    const groupUnread = await groupUnreadCount().catch(() => 0);
+    const unread = (messages.count || 0) + groupUnread;
     const pending = requests.count || 0;
     let newPosts = 0;
     const followedIds = [...new Set((follows.data || []).map(x => x.followed_id))];
@@ -95,12 +99,14 @@ export async function refreshNotificationBadges() {
     const badge = $('#notification-badge');
     if (badge) { const total = unread + pending + newPosts; badge.textContent = total > 99 ? '99+' : String(total); badge.hidden = total === 0; }
     const setNavBadge = (view, count) => {
-      const link = $(`.nav-link[data-view="${view}"]`);
-      if (!link) return;
-      let el = $('.nav-count', link);
-      if (!el) { el = document.createElement('span'); el.className = 'nav-count'; link.appendChild(el); }
-      el.textContent = count > 99 ? '99+' : String(count);
-      el.hidden = count === 0;
+      // The sidebar link, and the phone tab it lives under (Friends sits under Profile on phones).
+      const links = [$(`.nav-link[data-view="${view}"]`), $(`.tab-link[data-view="${view === 'friends' ? 'profile' : view}"]`), $(`.hub-link[data-view="${view}"]`)].filter(Boolean);
+      for (const link of links) {
+        let el = $('.nav-count', link);
+        if (!el) { el = document.createElement('span'); el.className = 'nav-count'; link.appendChild(el); }
+        el.textContent = count > 99 ? '99+' : String(count);
+        el.hidden = count === 0;
+      }
     };
     setNavBadge('messages', unread);
     setNavBadge('friends', pending);
@@ -152,6 +158,24 @@ export async function handleRealtimeNotification(payload) {
   if (ps.notificationRefreshTimer) window.clearTimeout(ps.notificationRefreshTimer);
   ps.notificationRefreshTimer = window.setTimeout(() => { ps.notificationRefreshTimer = null; refreshNotificationBadges(); }, 300);
 }
+// Group chats listen on their own channel, so a missing group table can never break the main one.
+function startGroupRealtime(userId) {
+  let timer = null;
+  const refresh = row => {
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      refreshNotificationBadges();
+      if (!ps.currentUser || ps.currentView !== 'messages') return;
+      if (row?.group_id && ps.activeChatGroup === row.group_id) openGroup(row.group_id);
+      else if (!isTypingInView()) renderChats();
+    }, 300);
+  };
+  ps.groupChannel = ps.supabase.channel(`personal-space-groups-${userId}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, payload => refresh(payload.new))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, () => refresh(null))
+    .subscribe(() => {});
+}
 export function startRealtime(userId) {
   if (!ps.supabase || !userId) return;
   if (ps.realtimeUserId === userId && ps.realtimeChannel) return;
@@ -168,6 +192,7 @@ export function startRealtime(userId) {
     });
   }
   ps.realtimeChannel = channel.subscribe(() => {});
+  startGroupRealtime(userId);
   ps.presenceChannel = ps.supabase.channel('personal-space-presence', { config: { presence: { key: userId } } });
   ps.presenceChannel
     .on('presence', { event: 'sync' }, () => {
