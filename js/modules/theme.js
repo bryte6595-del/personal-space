@@ -1,10 +1,14 @@
 // Appearance.
 import { ps } from './state.js';
+import { icon } from './icons.js';
 import { $ } from './utils.js';
 
 // Appearance: mode (light / dark / auto) and accent color. Saved on this device, and to your account when signed in.
 export const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match my device']];
-export const ACCENTS = [['teal', 'Teal'], ['blue', 'Blue'], ['purple', 'Purple'], ['green', 'Green'], ['warm', 'Warm'], ['rose', 'Rose']];
+export const ACCENTS = [['rust', 'Rust'], ['sage', 'Sage'], ['cobalt', 'Cobalt'], ['plum', 'Plum'], ['mustard', 'Mustard']];
+// Colours from earlier versions are turned into the nearest new one, so nobody loses their choice.
+const OLD_ACCENTS = { teal: 'sage', green: 'sage', blue: 'cobalt', purple: 'plum', warm: 'rust', rose: 'plum' };
+const upgradeAccent = value => OLD_ACCENTS[value] || value;
 const listeners = [];
 let adoptedFor = null;
 
@@ -17,8 +21,8 @@ const validAccent = value => ACCENTS.some(([id]) => id === value);
 export function getPrefs() {
   let mode = read('ps-mode');
   if (!mode) mode = read('ps-theme') === 'dark' ? 'dark' : 'light'; // older versions stored only light/dark
-  let accent = read('ps-accent');
-  return { mode: validMode(mode) ? mode : 'light', accent: validAccent(accent) ? accent : 'teal' };
+  const accent = upgradeAccent(read('ps-accent'));
+  return { mode: validMode(mode) ? mode : 'light', accent: validAccent(accent) ? accent : 'rust' };
 }
 function resolvedMode(mode) {
   const darkDevice = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -32,9 +36,7 @@ function updateThemeButton() {
   button.dataset.tooltip = label;
   button.title = label;
   button.setAttribute('aria-label', `Switch to ${label.toLowerCase()}`);
-  button.innerHTML = dark
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.6 8.6 0 1 0 20.5 14.2Z"></path></svg>';
+  button.innerHTML = icon(dark ? 'sun' : 'moon');
 }
 function applyTheme(mode, accent) {
   const root = document.documentElement;
@@ -74,10 +76,11 @@ export function adoptProfilePrefs(profile) {
   const userId = profile?.id;
   if (!userId || adoptedFor === userId) return;
   adoptedFor = userId;
-  if (!validMode(profile.ui_mode) || !validAccent(profile.ui_accent)) return;
+  const savedAccent = upgradeAccent(profile.ui_accent);
+  if (!validMode(profile.ui_mode) || !validAccent(savedAccent)) return;
   const now = getPrefs();
-  if (now.mode === profile.ui_mode && now.accent === profile.ui_accent) return;
+  if (now.mode === profile.ui_mode && now.accent === savedAccent) return;
   write('ps-mode', profile.ui_mode);
-  write('ps-accent', profile.ui_accent);
-  applyTheme(profile.ui_mode, profile.ui_accent);
+  write('ps-accent', savedAccent);
+  applyTheme(profile.ui_mode, savedAccent);
 }

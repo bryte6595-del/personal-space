@@ -1,10 +1,52 @@
 // Posts, likes, comments and the Home feed.
-import { renderView } from './router.js';
+import { icon } from './icons.js';
 import { PAGE_SIZE, dom, ps } from './state.js';
-import { $, empty, esc, loadMoreMarkup, openImageViewer, pageHead, prepareImage, profileLink, section, setBusy, toast } from './utils.js';
+import { $, avatarMarkup, dayKey, dayLabel, empty, esc, loadMoreMarkup, openImageViewer, prepareImage, profileLink, setBusy, shortDate, timeLabel, toast } from './utils.js';
 
-export async function buildPostCards(posts, { allowDelete = false } = {}) {
-  if (!posts?.length) return empty('No posts to show yet.');
+const UNKNOWN = id => ({ id, display_name: 'Member', username: 'unknown' });
+const likeLabel = liked => (liked ? 'Liked' : 'Like');
+
+// --- Comments -------------------------------------------------------------
+function commentMarkup(comment, all, depth, ctx) {
+  const person = ctx.profileById[comment.user_id] || UNKNOWN(comment.user_id);
+  const replies = all.filter(x => x.parent_comment_id === comment.id);
+  const like = ctx.likesById[comment.id] || { count: 0, mine: false };
+  const mine = comment.user_id === ps.currentUser.id;
+  return `<div class="post-comment${depth ? ' post-reply' : ''}" data-comment="${comment.id}"><div class="comment-head">${profileLink(person)}<span class="post-meta">${esc(shortDate(comment.created_at))}, ${esc(timeLabel(comment.created_at))}</span></div><p class="comment-body">${esc(comment.body)}</p><div class="comment-actions"><button class="text-button comment-like-button${like.mine ? ' liked' : ''}" type="button" data-toggle-comment-like="${comment.id}" aria-pressed="${like.mine}">${icon('heart')}<span class="like-label">${likeLabel(like.mine)}</span> <span data-comment-like-count="${comment.id}">${like.count || ''}</span></button>${depth === 0 ? `<button class="text-button" type="button" data-reply-comment="${comment.id}" data-post-id="${comment.post_id}">Reply</button>` : ''}${mine ? `<button class="text-button" type="button" data-edit-comment="${comment.id}">Edit</button><button class="text-button" type="button" data-delete-comment="${comment.id}" data-post-id="${comment.post_id}">Delete</button>` : ''}</div>${mine ? `<form class="edit-comment-form" data-edit-comment-form="${comment.id}" data-post-id="${comment.post_id}" hidden><input name="body" maxlength="2000" value="${esc(comment.body)}" required><button class="button" type="submit">Save</button></form>` : ''}<form class="reply-form" data-reply-form="${comment.id}" data-post-id="${comment.post_id}" hidden><input name="body" maxlength="2000" placeholder="Write a reply…" required><button class="button" type="submit">Reply</button></form>${depth === 0 && replies.length ? `<div class="comment-replies">${replies.map(reply => commentMarkup(reply, all, 1, ctx)).join('')}</div>` : ''}</div>`;
+}
+const commentListMarkup = (comments, ctx) => comments.filter(c => !c.parent_comment_id).map(c => commentMarkup(c, comments, 0, ctx)).join('');
+const countText = n => `${n} ${n === 1 ? 'comment' : 'comments'}`;
+
+async function commentContext(comments, knownProfiles = []) {
+  const ids = [...new Set(comments.map(c => c.user_id))].filter(id => !knownProfiles.some(p => p.id === id));
+  let extra = [];
+  if (ids.length) { const r = await ps.supabase.from('profiles').select('id,username,display_name,avatar_url').in('id', ids); if (r.error) throw r.error; extra = r.data || []; }
+  const profileById = Object.fromEntries([...knownProfiles, ...extra].map(p => [p.id, p]));
+  const likesById = {};
+  if (comments.length) {
+    const r = await ps.supabase.from('post_comment_likes').select('comment_id,user_id').in('comment_id', comments.map(c => c.id));
+    if (r.error) throw r.error;
+    for (const like of r.data || []) { const item = (likesById[like.comment_id] ||= { count: 0, mine: false }); item.count++; if (like.user_id === ps.currentUser.id) item.mine = true; }
+  }
+  return { profileById, likesById };
+}
+// Reloads only one post's comments. The rest of the page (and what you are typing) stays exactly as it is.
+export async function refreshPostComments(postId) {
+  const card = $(`[data-post-card="${postId}"]`);
+  const list = card && $('.comment-list', card);
+  if (!list) return;
+  const { data, error } = await ps.supabase.from('post_comments').select('id,post_id,user_id,parent_comment_id,body,created_at').eq('post_id', postId).order('created_at', { ascending: true });
+  if (error) return toast(error.message);
+  const comments = data || [];
+  const ctx = await commentContext(comments);
+  list.innerHTML = commentListMarkup(comments, ctx);
+  const counter = $('[data-comment-count]', card);
+  if (counter) counter.textContent = countText(comments.length);
+}
+
+// --- Post cards ----------------------------------------------------------
+// Returns the cards (with "Today / Yesterday" dividers when asked) without a wrapper, so more can be added later.
+export async function buildPostItems(posts, { allowDelete = false, separators = false, prevDay = null } = {}) {
   const postIds = posts.map(p => p.id);
   const userIds = [...new Set(posts.map(p => p.user_id))];
   const [mediaResult, likesResult, commentsResult, profilesResult] = await Promise.all([
@@ -14,53 +56,55 @@ export async function buildPostCards(posts, { allowDelete = false } = {}) {
     ps.supabase.from('profiles').select('id,username,display_name,avatar_url').in('id', userIds)
   ]);
   for (const result of [mediaResult, likesResult, commentsResult, profilesResult]) if (result.error) throw result.error;
-  const commentIds = (commentsResult.data || []).map(comment => comment.id);
-  let commentLikesResult = { data: [], error: null };
-  if (commentIds.length) commentLikesResult = await ps.supabase.from('post_comment_likes').select('comment_id,user_id').in('comment_id', commentIds);
-  if (commentLikesResult.error) throw commentLikesResult.error;
+  const comments = commentsResult.data || [];
+  const likeUserIds = (likesResult.data || []).map(l => l.user_id);
+  const known = profilesResult.data || [];
+  const missing = [...new Set(likeUserIds)].filter(id => !known.some(p => p.id === id));
+  let likerProfiles = [];
+  if (missing.length) { const r = await ps.supabase.from('profiles').select('id,username,display_name,avatar_url').in('id', missing); if (r.error) throw r.error; likerProfiles = r.data || []; }
+  const ctx = await commentContext(comments, [...known, ...likerProfiles]);
   const mediaByPost = {};
   await Promise.all((mediaResult.data || []).map(async item => {
     const signed = await ps.supabase.storage.from('user-media').createSignedUrl(item.storage_path, 3600);
     if (signed.error) throw signed.error;
     (mediaByPost[item.post_id] ||= []).push({ ...item, url: signed.data.signedUrl });
   }));
-  const extraIds = [...new Set([...(commentsResult.data || []).map(comment => comment.user_id), ...(likesResult.data || []).map(like => like.user_id)])].filter(id => !userIds.includes(id));
-  let extraProfiles = [];
-  if (extraIds.length) { const extra = await ps.supabase.from('profiles').select('id,username,display_name,avatar_url').in('id', extraIds); if (extra.error) throw extra.error; extraProfiles = extra.data || []; }
-  const profileById = Object.fromEntries([...(profilesResult.data || []), ...extraProfiles].map(person => [person.id, person]));
-  const likesByPost = {};
+  const likesByPost = {}, likersByPost = {}, commentsByPost = {};
   for (const like of likesResult.data || []) {
     const item = (likesByPost[like.post_id] ||= { count: 0, mine: false });
     item.count++;
     if (like.user_id === ps.currentUser.id) item.mine = true;
+    (likersByPost[like.post_id] ||= []).push(ctx.profileById[like.user_id] || UNKNOWN(like.user_id));
   }
-  const likersByPost = {};
-  for (const like of likesResult.data || []) (likersByPost[like.post_id] ||= []).push(profileById[like.user_id] || { id: like.user_id, display_name: 'Member', username: 'unknown' });
-  const commentsByPost = {};
-  for (const comment of commentsResult.data || []) (commentsByPost[comment.post_id] ||= []).push(comment);
-  const commentLikesById = {};
-  for (const like of commentLikesResult.data || []) { const item = (commentLikesById[like.comment_id] ||= { count: 0, mine: false }); item.count++; if (like.user_id === ps.currentUser.id) item.mine = true; }
-  const commentMarkup = (comment, all, depth = 0) => {
-    const person = profileById[comment.user_id] || { id: comment.user_id, display_name: 'Member', username: 'unknown' };
-    const replies = all.filter(x => x.parent_comment_id === comment.id);
-    const commentLike = commentLikesById[comment.id] || { count: 0, mine: false };
-    return `<div class="post-comment${depth ? ' post-reply' : ''}"><div class="comment-head">${profileLink(person)}<span class="post-meta">${new Date(comment.created_at).toLocaleString()}</span></div><p class="comment-body">${esc(comment.body)}</p><div class="comment-actions"><button class="text-button comment-like-button${commentLike.mine ? ' liked' : ''}" type="button" data-toggle-comment-like="${comment.id}" aria-pressed="${commentLike.mine}">${commentLike.mine ? '♥ Liked' : '♡ Like'} <span data-comment-like-count="${comment.id}">${commentLike.count || ''}</span></button>${depth === 0 ? `<button class="text-button" type="button" data-reply-comment="${comment.id}" data-post-id="${comment.post_id}">Reply</button>` : ''}${comment.user_id === ps.currentUser.id ? `<button class="text-button" type="button" data-edit-comment="${comment.id}">Edit</button><button class="text-button" type="button" data-delete-comment="${comment.id}" data-post-id="${comment.post_id}">Delete</button>` : ''}</div>${comment.user_id === ps.currentUser.id ? `<form class="edit-comment-form" data-edit-comment-form="${comment.id}" hidden><input name="body" maxlength="2000" value="${esc(comment.body)}" required><button class="button" type="submit">Save</button></form>` : ''}<form class="reply-form" data-reply-form="${comment.id}" data-post-id="${comment.post_id}" hidden><input name="body" maxlength="2000" placeholder="Write a reply…" required><button class="button" type="submit">Reply</button></form>${depth === 0 && replies.length ? `<div class="comment-replies">${replies.map(reply => commentMarkup(reply, all, 1)).join('')}</div>` : ''}</div>`;
-  };
-  return `<div class="post-feed">${posts.map(post => {
-    const author = profileById[post.user_id] || { id: post.user_id, display_name: 'Member', username: 'unknown' };
+  for (const comment of comments) (commentsByPost[comment.post_id] ||= []).push(comment);
+  let lastDay = prevDay;
+  const out = [];
+  for (const post of posts) {
+    if (separators && dayKey(post.created_at) !== lastDay) { lastDay = dayKey(post.created_at); out.push(`<div class="day-sep"><span>${esc(dayLabel(post.created_at))}</span></div>`); }
+    const author = ctx.profileById[post.user_id] || UNKNOWN(post.user_id);
+    const mine = post.user_id === ps.currentUser.id;
     const media = mediaByPost[post.id] || [];
-    const gallery = media.length ? `<div class="post-gallery ${media.length === 1 ? 'single-image' : 'multi-image'}">${media.map((item, index) => `<button type="button" class="post-image-open" data-post-image="${esc(item.url)}" data-post-id="${post.id}" data-image-index="${index}" aria-label="Open image ${index + 1} of ${media.length}"><img src="${esc(item.url)}" alt="Post image ${index + 1}" loading="lazy"></button>`).join('')}</div>` : '';
+    const gallery = media.length ? `<div class="post-gallery photos-${Math.min(media.length, 3)}">${media.map((item, index) => `<button type="button" class="post-image-open photo" data-post-image="${esc(item.url)}" data-post-id="${post.id}" data-image-index="${index}" aria-label="Open image ${index + 1} of ${media.length}"><img src="${esc(item.url)}" alt="Post image ${index + 1}" loading="lazy"><span class="photo-caption">${esc(shortDate(post.created_at))}</span></button>`).join('')}</div>` : '';
     const like = likesByPost[post.id] || { count: 0, mine: false };
-    const comments = commentsByPost[post.id] || [];
-    const roots = comments.filter(c => !c.parent_comment_id);
-    return `<article class="post-card" data-post-card="${post.id}"><div class="post-card-head">${profileLink(author)}<div class="post-head-meta"><span class="post-meta">${new Date(post.created_at).toLocaleString()}${post.updated_at && new Date(post.updated_at) - new Date(post.created_at) > 60000 ? ' · edited' : ''}</span><span class="post-visibility">${esc(post.visibility)}</span></div>${post.user_id === ps.currentUser.id ? `<button type="button" class="text-button" data-edit-post="${post.id}">Edit</button>` : ''}${allowDelete && post.user_id === ps.currentUser.id ? `<button type="button" class="text-button" data-delete-post="${post.id}">Delete</button>` : ''}${post.user_id !== ps.currentUser.id ? `<button type="button" class="text-button report-link" data-report-user="${post.user_id}" data-report-post="${post.id}">Report</button>` : ''}</div>${post.body ? `<p class="post-body">${esc(post.body)}</p>` : ''}${post.user_id === ps.currentUser.id ? `<form class="post-edit-form" data-edit-post-form="${post.id}" data-has-media="${media.length ? '1' : '0'}" hidden><label class="sr-only" for="edit-post-${post.id}">Edit post</label><textarea id="edit-post-${post.id}" name="body" maxlength="10000" rows="4">${esc(post.body || '')}</textarea><label>Who can see this?<select name="visibility">${[['public','Public'],['friends','Friends only'],['private','Private']].map(([v, l]) => `<option value="${v}"${post.visibility === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div class="form-actions"><button class="button primary" type="submit">Save changes</button><button class="button" type="button" data-cancel-edit-post="${post.id}">Cancel</button></div></form>` : ''}${gallery}<div class="post-engagement"><button type="button" class="text-button like-button${like.mine ? ' liked' : ''}" data-toggle-like="${post.id}" aria-pressed="${like.mine}">${like.mine ? '♥ Liked' : '♡ Like'}</button><button type="button" class="text-button likes-count" data-show-likes="${post.id}" data-like-count="${like.count}" ${like.count ? '' : 'disabled'}>${like.count} ${like.count === 1 ? 'like' : 'likes'}</button><span class="post-meta">${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}</span></div><div class="post-likers" data-likers="${post.id}" hidden>${(likersByPost[post.id] || []).map(person => profileLink(person)).join('')}</div><div class="post-comments">${roots.map(c => commentMarkup(c, comments)).join('')}<form class="comment-form" data-comment-form="${post.id}"><input name="body" maxlength="2000" placeholder="Write a comment…" required><button class="button" type="submit">Comment</button></form></div></article>`;
-  }).join('')}</div>`;
+    const postComments = commentsByPost[post.id] || [];
+    const edited = post.updated_at && new Date(post.updated_at) - new Date(post.created_at) > 60000;
+    out.push(`<article class="post-card" data-post-card="${post.id}"><div class="post-card-head">${profileLink(author)}<div class="post-head-meta"><span class="post-meta" data-post-time>${esc(timeLabel(post.created_at))}${edited ? ' · edited' : ''}</span><span class="post-visibility" data-post-visibility>${esc(post.visibility)}</span></div><div class="post-tools">${mine ? `<button type="button" class="text-button" data-edit-post="${post.id}">${icon('edit')}<span>Edit</span></button>` : ''}${allowDelete && mine ? `<button type="button" class="text-button" data-delete-post="${post.id}">${icon('trash')}<span>Delete</span></button>` : ''}${!mine ? `<button type="button" class="text-button report-link" data-report-user="${post.user_id}" data-report-post="${post.id}">Report</button>` : ''}</div></div>${post.body ? `<p class="post-body">${esc(post.body)}</p>` : ''}${mine ? `<form class="post-edit-form" data-edit-post-form="${post.id}" data-has-media="${media.length ? '1' : '0'}" hidden><label class="sr-only" for="edit-post-${post.id}">Edit post</label><textarea id="edit-post-${post.id}" name="body" maxlength="10000" rows="4">${esc(post.body || '')}</textarea><label>Who can see this?<select name="visibility">${[['public', 'Public'], ['friends', 'Friends only'], ['private', 'Private']].map(([v, l]) => `<option value="${v}"${post.visibility === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><div class="form-actions"><button class="button primary" type="submit">Save changes</button><button class="button" type="button" data-cancel-edit-post="${post.id}">Cancel</button></div></form>` : ''}${gallery}<div class="post-engagement"><button type="button" class="text-button like-button${like.mine ? ' liked' : ''}" data-toggle-like="${post.id}" aria-pressed="${like.mine}">${icon('heart')}<span class="like-label">${likeLabel(like.mine)}</span></button><button type="button" class="text-button likes-count" data-show-likes="${post.id}" data-like-count="${like.count}" ${like.count ? '' : 'disabled'}>${like.count} ${like.count === 1 ? 'like' : 'likes'}</button><span class="post-meta" data-comment-count>${countText(postComments.length)}</span></div><div class="post-likers" data-likers="${post.id}" hidden>${(likersByPost[post.id] || []).map(person => profileLink(person)).join('')}</div><div class="post-comments"><div class="comment-list">${commentListMarkup(postComments, ctx)}</div><form class="comment-form" data-comment-form="${post.id}"><input name="body" maxlength="2000" placeholder="Write a comment…" required><button class="button" type="submit">Comment</button></form></div></article>`);
+  }
+  if (separators && ps.feedContext) ps.feedContext.lastDay = lastDay;
+  return out.join('');
+}
+export async function buildPostCards(posts, options = {}) {
+  if (!posts?.length) return options.emptyText === '' ? '' : empty(options.emptyText || 'No posts to show yet.');
+  return `<div class="post-feed">${await buildPostItems(posts, options)}</div>`;
 }
 export function openPostImage(button) {
   const gallery = button.closest('.post-gallery');
   const images = [...(gallery?.querySelectorAll('[data-post-image]') || [])].map(el => el.dataset.postImage);
   if (images.length) openImageViewer(images, Number(button.dataset.imageIndex) || 0);
+  else if (button.dataset.postImage) openImageViewer([button.dataset.postImage]);
 }
+
+// --- Likes (the page is never reloaded) ---------------------------------
 export async function togglePostLike(postId) {
   const button = $(`[data-toggle-like="${postId}"]`);
   if (!button || button.disabled) return;
@@ -74,7 +118,7 @@ export async function togglePostLike(postId) {
   const liked = !existing.data;
   button.classList.toggle('liked', liked);
   button.setAttribute('aria-pressed', String(liked));
-  button.textContent = liked ? '♥ Liked' : '♡ Like';
+  $('.like-label', button).textContent = likeLabel(liked);
   button.disabled = false;
   const countButton = $(`[data-show-likes="${postId}"]`);
   if (countButton) {
@@ -100,18 +144,23 @@ export async function toggleCommentLike(commentId) {
   const count = $(`[data-comment-like-count="${commentId}"]`);
   const next = Math.max(0, Number(count?.textContent || 0) + (liked ? 1 : -1));
   if (count) count.textContent = next ? String(next) : '';
-  button.firstChild.textContent = liked ? '♥ Liked ' : '♡ Like ';
+  $('.like-label', button).textContent = likeLabel(liked);
   button.disabled = false;
 }
+
+// --- Comment and post edits (each one updates only its own piece of the page) ---
 export async function submitPostComment(form) {
   const postId = form.dataset.commentForm || form.dataset.postId;
-  const parentId = form.dataset.parentComment || form.dataset.replyForm || null;
+  const parentId = form.dataset.replyForm || null;
   const body = String(new FormData(form).get('body') || '').trim();
   if (!body) return;
+  setBusy(form, true, '…');
   const { error } = await ps.supabase.from('post_comments').insert({ post_id: postId, user_id: ps.currentUser.id, parent_comment_id: parentId, body });
+  setBusy(form, false);
   if (error) return toast(error.message);
-  toast(parentId ? 'Reply added.' : 'Comment added.');
-  renderView();
+  form.reset();
+  if (parentId) form.hidden = true;
+  await refreshPostComments(postId);
 }
 export async function submitEditComment(form) {
   const id = form.dataset.editCommentForm;
@@ -119,7 +168,13 @@ export async function submitEditComment(form) {
   if (!body) return;
   const { error } = await ps.supabase.from('post_comments').update({ body, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', ps.currentUser.id);
   if (error) return toast(error.message);
-  toast('Comment updated.'); renderView();
+  await refreshPostComments(form.dataset.postId);
+}
+export async function deleteComment(button) {
+  if (!confirm('Delete this comment?')) return;
+  const { error } = await ps.supabase.from('post_comments').delete().eq('id', button.dataset.deleteComment).eq('user_id', ps.currentUser.id);
+  if (error) return toast(error.message);
+  await refreshPostComments(button.dataset.postId);
 }
 export async function submitEditPost(form) {
   const id = form.dataset.editPostForm;
@@ -127,13 +182,40 @@ export async function submitEditPost(form) {
   const body = String(fd.get('body') || '').trim();
   const visibility = String(fd.get('visibility') || 'public');
   if (!body && form.dataset.hasMedia !== '1') return toast('A post needs some text or an image.');
-  if (!['public','friends','private'].includes(visibility)) return toast('Choose who can see this post.');
+  if (!['public', 'friends', 'private'].includes(visibility)) return toast('Choose who can see this post.');
   setBusy(form, true, 'Saving…');
   const { error } = await ps.supabase.from('posts').update({ body: body || null, visibility }).eq('id', id).eq('user_id', ps.currentUser.id);
   setBusy(form, false);
   if (error) return toast(error.message);
+  const card = $(`[data-post-card="${id}"]`);
+  if (card) {
+    let text = $('.post-body', card);
+    if (body) { if (!text) { text = document.createElement('p'); text.className = 'post-body'; form.before(text); } text.textContent = body; }
+    else if (text) text.remove();
+    $('[data-post-visibility]', card).textContent = visibility;
+    const time = $('[data-post-time]', card);
+    if (time && !time.textContent.includes('edited')) time.textContent += ' · edited';
+  }
+  form.hidden = true;
   toast('Post updated.');
-  renderView();
+}
+export function deletePostCard(postId) {
+  const card = $(`[data-post-card="${postId}"]`);
+  if (!card) return;
+  const before = card.previousElementSibling, after = card.nextElementSibling;
+  card.remove();
+  // A day divider with nothing under it is removed too.
+  if (before?.classList.contains('day-sep') && (!after || after.classList.contains('day-sep'))) before.remove();
+}
+
+// --- Home ---------------------------------------------------------------
+export function composerMarkup() {
+  return `<form id="post-form" class="composer">${avatarMarkup(ps.currentProfile)}<div class="composer-main"><label class="sr-only" for="post-text">Write a post</label><textarea id="post-text" name="body" rows="2" maxlength="10000" placeholder="What’s on your mind?"></textarea><div id="post-image-preview" class="post-image-preview"></div><div class="composer-bar"><label class="icon-button attach" title="Add photos" aria-label="Add photos">${icon('image')}<input name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden></label><select name="visibility" aria-label="Who can see this?"><option value="public">Public</option><option value="friends">Friends only</option><option value="private">Private</option></select><button class="button primary" type="submit">Post</button></div></div></form>`;
+}
+function greetingText() {
+  const hour = new Date().getHours();
+  const word = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  return `${word}, ${esc((ps.currentProfile.display_name || '').trim().split(/\s+/)[0] || 'friend')}`;
 }
 export async function renderHome() {
   const [friendRows, followRows] = await Promise.all([
@@ -145,31 +227,27 @@ export async function renderHome() {
   const feedIds = [...new Set([ps.currentUser.id, ...(friendRows.data || []).map(f => f.requester_id === ps.currentUser.id ? f.addressee_id : f.requester_id), ...(followRows.data || []).map(f => f.followed_id)])];
   const { data: posts, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').in('user_id', feedIds).order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
   if (error) throw error;
-  ps.feedContext = { kind: 'home', ids: feedIds, offset: (posts || []).length };
-  const cards = (await buildPostCards(posts || [])) + loadMoreMarkup((posts || []).length);
-  const shortcuts = [
-    ['profile','My profile','Edit your details and profile images','◉'],
-    ['friends','Friends','Manage connections and requests','♧'],
-    ['messages','Chats','Continue private conversations','✉'],
-    ['images','Media library','Browse your uploaded images','▧'],
-    ['projects','Projects','Showcase things you are building','⌘'],
-    ['movies','Movies','Keep track of what you watch','▣']
-  ].map(([view,label,desc,icon]) => `<button type="button" class="home-shortcut" data-view="${view}"><span class="home-shortcut-icon">${icon}</span><span><strong>${label}</strong><small>${desc}</small></span><span class="home-shortcut-arrow">›</span></button>`).join('');
-  const composer = `<form id="post-form" class="content-form home-post-form"><label>Post<textarea name="body" maxlength="10000" placeholder="What’s on your mind?"></textarea></label><label>Add images<input name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label><small class="muted">Choose up to 5 images. Each image can be up to 10 MB. You can publish an image without text.</small><div id="post-image-preview" class="post-image-preview"></div><label>Who can see this?<select name="visibility"><option value="public">Public</option><option value="friends">Friends only</option><option value="private">Private</option></select></label><div class="inline-actions"><button class="button primary" type="submit">Publish post</button><button class="button" type="button" data-action="close-home-compose">Cancel</button></div></form>`;
+  ps.feedContext = { kind: 'home', ids: feedIds, offset: (posts || []).length, lastDay: null };
+  const feed = (posts || []).length
+    ? `<div class="post-feed">${await buildPostItems(posts, { separators: true })}</div>${loadMoreMarkup(posts.length)}`
+    : `<div class="empty-card"><p>Nothing here yet.</p><p class="muted">Write your first post above, or find people to follow.</p><button class="button" type="button" data-view="people">Find people</button></div>`;
   dom.viewContainer.classList.add('home-view');
-  dom.viewContainer.innerHTML = pageHead('Home', `Welcome back, ${ps.currentProfile.display_name}.`, '<button class="button primary" id="home-compose-toggle" data-action="new-post" type="button">＋ Write a post</button>') +
-    `<div id="home-compose" class="home-compose" hidden>${composer}</div>` +
-    `<details class="home-quick-access home-collapsible"><summary>Quick access <span class="muted">6 shortcuts</span></summary><div class="home-shortcuts">${shortcuts}</div></details>` +
-    `<section class="section home-feed-panel"><details class="home-feed-details" open><summary class="section-title">Activity feed <span class="muted">Latest from you, friends and people you follow</span></summary><div class="home-feed-content">${cards}</div></details></section>`;
+  dom.viewContainer.innerHTML = `<div class="greeting"><p class="date-line">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</p><h1>${greetingText()}</h1></div>${composerMarkup()}<div id="feed">${feed}</div>`;
 }
-export async function renderPosts() {
-  const { data: posts, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').eq('user_id', ps.currentUser.id).order('created_at', { ascending: false }).range(0, PAGE_SIZE - 1);
-  if (error) throw error;
-  ps.feedContext = { kind: 'mine', ids: [ps.currentUser.id], offset: (posts || []).length };
-  const cards = (await buildPostCards(posts || [], { allowDelete: true })) + loadMoreMarkup((posts || []).length);
-  dom.viewContainer.innerHTML = pageHead('My posts', 'Share words, photographs or both.', '<button class="button primary" data-action="focus-post">New post</button>') +
-    `<form id="post-form" class="content-form"><h3>Write something</h3><label>Post<textarea name="body" maxlength="10000" placeholder="What’s on your mind?"></textarea></label><label>Add images<input name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label><small class="muted">Choose up to 5 images. Each image can be up to 10 MB. You can publish an image without text.</small><div id="post-image-preview" class="post-image-preview"></div><label>Who can see this?<select name="visibility"><option value="public">Public</option><option value="friends">Friends only</option><option value="private">Private</option></select></label><button class="button primary" type="submit">Publish post</button></form>` +
-    section('Published posts', cards);
+// Loads older posts under the ones already shown (used by "Load more").
+export async function loadMorePosts(button) {
+  const ctx = ps.feedContext;
+  if (!ctx) return;
+  button.disabled = true; button.textContent = 'Loading…';
+  try {
+    const { data: more, error } = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').in('user_id', ctx.ids).order('created_at', { ascending: false }).range(ctx.offset, ctx.offset + PAGE_SIZE - 1);
+    if (error) throw error;
+    const rows = more || [];
+    const feed = $('.post-feed');
+    if (rows.length && feed) feed.insertAdjacentHTML('beforeend', await buildPostItems(rows, { allowDelete: ctx.kind === 'mine', separators: ctx.kind === 'home', prevDay: ctx.lastDay }));
+    ctx.offset += rows.length;
+    if (rows.length < PAGE_SIZE) button.parentElement.remove(); else { button.disabled = false; button.textContent = 'Load more posts'; }
+  } catch (error) { toast(error?.message || 'Could not load more.'); button.disabled = false; button.textContent = 'Load more posts'; }
 }
 export async function submitPost(form) {
   const fd = new FormData(form);
@@ -177,15 +255,13 @@ export async function submitPost(form) {
   let files = [...(form.querySelector('[name="images"]')?.files || [])];
   if (!body && !files.length) return toast('Write something or choose at least one image.');
   if (files.length > 5) return toast('You can add up to 5 images to one post.');
-  const allowed = ['image/jpeg','image/png','image/webp','image/gif'];
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   for (const file of files) if (!allowed.includes(file.type)) return toast('Use JPG, PNG, WEBP or GIF images.');
-  setBusy(form, true, 'Preparing images…');
+  setBusy(form, true, 'Preparing…');
   files = await Promise.all(files.map(file => prepareImage(file)));
   setBusy(form, false);
-  for (const file of files) {
-    if (file.size > 10 * 1024 * 1024) return toast('Each image must be 10 MB or smaller.');
-  }
-  setBusy(form, true, 'Publishing…');
+  for (const file of files) if (file.size > 10 * 1024 * 1024) return toast('Each image must be 10 MB or smaller.');
+  setBusy(form, true, 'Posting…');
   let postId = null;
   const uploaded = [];
   try {
@@ -194,7 +270,7 @@ export async function submitPost(form) {
     postId = inserted.data.id;
     for (let index = 0; index < files.length; index++) {
       const file = files[index];
-      const extension = ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[file.type];
+      const extension = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' })[file.type];
       const path = `${ps.currentUser.id}/posts/${postId}/${crypto.randomUUID()}.${extension}`;
       const upload = await ps.supabase.storage.from('user-media').upload(path, file, { upsert: false, contentType: file.type, cacheControl: '3600' });
       if (upload.error) throw upload.error;
@@ -202,8 +278,20 @@ export async function submitPost(form) {
       const saved = await ps.supabase.from('post_media').insert({ post_id: postId, user_id: ps.currentUser.id, storage_path: path, mime_type: file.type, file_size: file.size, position: index });
       if (saved.error) throw saved.error;
     }
-    toast('Post published.');
-    if (ps.currentView === 'home') await renderHome(); else await renderPosts();
+    toast('Posted.');
+    form.reset();
+    $('#post-image-preview', form).innerHTML = '';
+    // Add the new post to the top of the feed without reloading the page.
+    const feed = $('.post-feed');
+    const created = await ps.supabase.from('posts').select('id,user_id,body,visibility,created_at,updated_at').eq('id', postId).single();
+    if (feed && !created.error) {
+      const first = feed.firstElementChild;
+      const hasToday = first?.classList.contains('day-sep') && first.textContent.trim() === 'Today';
+      const html = await buildPostItems([created.data]);
+      if (hasToday) first.insertAdjacentHTML('afterend', html);
+      else feed.insertAdjacentHTML('afterbegin', `<div class="day-sep"><span>Today</span></div>${html}`);
+      if (ps.feedContext) ps.feedContext.offset++;
+    } else if (!created.error) await renderHome();
   } catch (error) {
     if (uploaded.length) await ps.supabase.storage.from('user-media').remove(uploaded);
     if (postId) await ps.supabase.from('posts').delete().eq('id', postId).eq('user_id', ps.currentUser.id);

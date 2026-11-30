@@ -1,6 +1,6 @@
 // Lets the site be installed on a phone. It always asks the internet first, so you always get the newest version;
 // the saved copy is only used when you are offline. Data (posts, chats) is never saved here.
-const CACHE = 'personal-space-v4';
+const CACHE = 'personal-space-v5';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

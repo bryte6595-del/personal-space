@@ -1,7 +1,7 @@
 // Shared state.
-import { viewFromLocation } from './routes.js';
+import { PEOPLE_TABS, PROFILE_TABS, tabFromLocation, viewFromLocation } from './routes.js';
 
-export const titles = { home:'Home', profile:'My profile', 'public-profile':'Member profile', posts:'Posts', friends:'Friends & followers', people:'People', messages:'Chats', images:'Images', videos:'Videos', audio:'Audio', projects:'Projects & games', movies:'Movies', recommendations:'Recommendations', settings:'Settings' };
+export const titles = { home:'Home', profile:'Profile', 'public-profile':'Profile', people:'People', messages:'Chats', settings:'Settings' };
 export const PAGE_SIZE = 10;
 // Shared state for the whole app. Every module imports `ps` (personal space) and reads or writes its fields.
 // `dom` looks elements up when asked, because the page shell is built by JavaScript after the page loads.
@@ -19,6 +19,8 @@ export const ps = {
   installPrompt: null,
   chatProfiles: {},
   viewedProfileId: params.get('member'),
+  profileTab: PROFILE_TABS.includes(tabFromLocation()) ? tabFromLocation() : 'posts',
+  peopleTab: PEOPLE_TABS.includes(tabFromLocation()) ? tabFromLocation() : 'discover',
   renderToken: 0,
   realtimeChannel: null,
   realtimeUserId: null,
@@ -29,7 +31,10 @@ export const ps = {
   notificationRefreshTimer: null,
   activeCropper: null,
   messagePreviewUrl: null,
-  feedContext: null
+  feedContext: null,
+  activeGroup: null,
+  panelToken: 0,
+  publicProfile: null
 };
 export const dom = {
   get authScreen() { return document.getElementById('auth-screen'); },

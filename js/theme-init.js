@@ -6,7 +6,9 @@
     var accent = localStorage.getItem('ps-accent');
     if (!mode) mode = localStorage.getItem('ps-theme') === 'dark' ? 'dark' : 'light';
     if (['light', 'dark', 'auto'].indexOf(mode) < 0) mode = 'light';
-    if (['teal', 'blue', 'purple', 'green', 'warm', 'rose'].indexOf(accent) < 0) accent = 'teal';
+    var old = { teal: 'sage', green: 'sage', blue: 'cobalt', purple: 'plum', warm: 'rust', rose: 'plum' };
+    if (old[accent]) accent = old[accent];
+    if (['rust', 'sage', 'cobalt', 'plum', 'mustard'].indexOf(accent) < 0) accent = 'rust';
     var dark = mode === 'dark' || (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     root.dataset.mode = dark ? 'dark' : 'light';
     root.dataset.pref = mode;

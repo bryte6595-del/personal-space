@@ -1,7 +1,11 @@
 // Live updates, online dots and notifications.
 import { openChat, renderChats } from './chats.js';
 import { groupUnreadCount, openGroup } from './groups.js';
+import { icon } from './icons.js';
+import { refreshPostComments } from './posts.js';
 import { renderView } from './router.js';
+import { loadProfileTab } from './profile.js';
+import { loadPeopleTab } from './people.js';
 import { ps } from './state.js';
 import { $, $$, errorText, esc, isTypingInView, toast } from './utils.js';
 
@@ -46,21 +50,32 @@ export function scheduleRealtimeRefresh(payload) {
   }
   if (table === 'posts') {
     if (ps.currentView === 'home' && payload.eventType === 'INSERT' && row.user_id !== ps.currentUser.id) { showNewPostsIndicator(); return; }
-    relevant = (ps.currentView === 'home' && payload.eventType !== 'INSERT') || (ps.currentView === 'posts' && row.user_id === ps.currentUser.id) || (ps.currentView === 'public-profile' && row.user_id === ps.viewedProfileId);
+    relevant = (ps.currentView === 'home' && payload.eventType !== 'INSERT') || (ps.currentView === 'profile' && ps.profileTab === 'posts' && row.user_id === ps.currentUser.id) || (ps.currentView === 'public-profile' && row.user_id === ps.viewedProfileId);
+    // Our own edits and deletes are already shown on screen.
+    if (row.user_id === ps.currentUser.id) relevant = false;
   }
   else if (table === 'post_likes' || table === 'post_comment_likes') return;
-  else if (['post_media','post_comments'].includes(table)) relevant = ['home','posts','public-profile'].includes(ps.currentView);
-  else if (table === 'friendships' || table === 'follows') relevant = ps.currentView === 'friends' || ps.currentView === 'public-profile' || ps.currentView === 'people';
-  else if (table === 'profiles') relevant = (ps.currentView === 'profile' && row.id === ps.currentUser.id) || (ps.currentView === 'public-profile' && row.id === ps.viewedProfileId);
-  else if (table === 'media_items') relevant = (row.user_id === ps.currentUser.id) && ['images','videos','audio'].includes(ps.currentView);
-  else if (['projects','movies','recommendations'].includes(table)) relevant = ps.currentView === table && row.user_id === ps.currentUser.id;
+  else if (table === 'post_comments') {
+    // Only that post's comments are reloaded, and never while someone is typing in them.
+    const postId = row.post_id;
+    if (postId && $(`[data-post-card="${postId}"]`) && !isTypingInView()) refreshPostComments(postId);
+    return;
+  }
+  else if (table === 'post_media') relevant = false;
+  else if (table === 'friendships' || table === 'follows') {
+    if (ps.currentView === 'people') { if (!isTypingInView()) loadPeopleTab(ps.peopleTab, { quiet: true }); return; }
+    relevant = ps.currentView === 'public-profile';
+  }
+  else if (table === 'profiles') relevant = ps.currentView === 'public-profile' && row.id === ps.viewedProfileId;
+  else if (table === 'media_items') { if (ps.currentView === 'profile' && ps.profileTab === 'photos' && row.user_id === ps.currentUser.id) loadProfileTab('photos', { quiet: true }); return; }
+  else if (['projects', 'movies', 'recommendations'].includes(table)) { if (ps.currentView === 'profile' && ps.profileTab === table && row.user_id === ps.currentUser.id) loadProfileTab(table, { quiet: true }); return; }
   if (!relevant) return;
   if (ps.realtimeRefreshTimer) window.clearTimeout(ps.realtimeRefreshTimer);
   ps.realtimeRefreshTimer = window.setTimeout(() => { ps.realtimeRefreshTimer = null; if (ps.currentUser && !isTypingInView()) renderView(); }, 450);
 }
 export function showNewPostsIndicator() {
-  if (ps.currentView !== 'home' || !$('.section') || $('#new-posts-indicator')) return;
-  const feed = $('.post-feed') || $('.section');
+  if (ps.currentView !== 'home' || !$('#feed') || $('#new-posts-indicator')) return;
+  const feed = $('.post-feed') || $('#feed');
   feed.insertAdjacentHTML('beforebegin', '<div class="new-posts-banner-wrap"><button type="button" id="new-posts-indicator" class="button primary new-posts-indicator" data-load-new-posts>↑ New posts · View latest</button></div>');
 }
 export function postSeenKey() { return `ps-posts-seen-${ps.currentUser?.id || 'guest'}`; }
@@ -74,7 +89,7 @@ export function initNotificationUI() {
   if ($('#notification-button')) return;
   const actions = $('.topbar-actions');
   if (!actions) return;
-  actions.insertAdjacentHTML('afterbegin', `<div class="notification-wrap"><button id="notification-button" class="icon-button topbar-icon notification-button" type="button" aria-label="Notifications" aria-expanded="false" data-tooltip="Notifications" title="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><span id="notification-badge" class="notification-badge" hidden>0</span></button><div id="notification-panel" class="notification-panel" hidden><div class="notification-panel-head"><strong>Notifications</strong><button type="button" id="notification-close" class="text-button">Close</button></div><div id="notification-content"><p class="muted">Loading…</p></div></div></div>`);
+  actions.insertAdjacentHTML('afterbegin', `<div class="notification-wrap"><button id="notification-button" class="icon-button topbar-icon notification-button" type="button" aria-label="Notifications" aria-expanded="false" data-tooltip="Notifications" title="Notifications">${icon('bell')}<span id="notification-badge" class="notification-badge" hidden>0</span></button><div id="notification-panel" class="notification-panel" hidden><div class="notification-panel-head"><strong>Notifications</strong><button type="button" id="notification-close" class="text-button">Close</button></div><div id="notification-content"><p class="muted">Loading…</p></div></div></div>`);
   const style = document.createElement('style');
   style.textContent = `.notification-wrap{position:relative}.notification-badge,.nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:10px;background:var(--danger);color:white;font-size:11px;font-weight:700}.notification-badge{position:absolute;top:-4px;right:-5px;border:2px solid var(--paper)}.nav-count{margin-left:auto}.notification-panel{position:absolute;right:0;top:calc(100% + 10px);width:min(370px,calc(100vw - 28px));max-height:min(72vh,540px);overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);z-index:40;padding:14px;box-shadow:0 5px 18px #0002}.notification-panel-head{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-14px;background:var(--paper);border-bottom:1px solid var(--line);padding:8px 0 10px;margin-bottom:8px;z-index:1}.notification-group{margin:12px 0}.notification-group h4{font-size:12px;color:var(--muted);margin:0 0 5px;text-transform:uppercase;letter-spacing:.05em}.notification-item{display:block;width:100%;text-align:left;padding:10px 6px;background:none;color:var(--text);border:0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}.notification-item:hover{background:var(--soft)}.notification-item small{display:block;margin-top:4px;overflow-wrap:anywhere}.notification-empty{font-size:13px;color:var(--muted);padding:8px 0}.sidebar .nav-link{gap:9px}@media(max-width:760px){.notification-panel{position:fixed;top:68px;left:10px;right:10px;width:auto;max-height:calc(100vh - 82px);max-height:calc(100dvh - 82px);padding:12px}.notification-panel-head{top:-12px}}`;
   document.head.appendChild(style);
@@ -100,7 +115,7 @@ export async function refreshNotificationBadges() {
     if (badge) { const total = unread + pending + newPosts; badge.textContent = total > 99 ? '99+' : String(total); badge.hidden = total === 0; }
     const setNavBadge = (view, count) => {
       // The sidebar link, and the phone tab it lives under (Friends sits under Profile on phones).
-      const links = [$(`.nav-link[data-view="${view}"]`), $(`.tab-link[data-view="${view === 'friends' ? 'profile' : view}"]`), $(`.hub-link[data-view="${view}"]`)].filter(Boolean);
+      const links = [$(`.nav-link[data-view="${view}"]`), $(`.tab-link[data-view="${view}"]`)].filter(Boolean);
       for (const link of links) {
         let el = $('.nav-count', link);
         if (!el) { el = document.createElement('span'); el.className = 'nav-count'; link.appendChild(el); }
@@ -109,7 +124,8 @@ export async function refreshNotificationBadges() {
       }
     };
     setNavBadge('messages', unread);
-    setNavBadge('friends', pending);
+    setNavBadge('people', pending);
+    const reqTab = $('[data-tab-count="requests"]'); if (reqTab) { reqTab.textContent = String(pending); reqTab.hidden = pending === 0; }
   } catch (error) { console.warn('Could not refresh notification counts:', error); }
 }
 export async function loadNotificationPanel() {

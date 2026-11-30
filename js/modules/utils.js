@@ -1,4 +1,5 @@
 // Small helpers used everywhere: escaping text, links, page headings, toasts.
+import { icon } from './icons.js';
 import { PAGE_SIZE, dom } from './state.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
@@ -18,8 +19,28 @@ export function setBusy(form, busy, label) {
   else { button.disabled = false; button.textContent = button.dataset.originalText || 'Submit'; }
 }
 export function initials(name = '?') { return name.trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase() || '?'; }
+// A small title for the few places that still need one (error and "not found" screens).
 export function pageHead(title, desc = '', action = '') { return `<div class="page-head"><div><h2>${esc(title)}</h2>${desc ? `<p>${esc(desc)}</p>` : ''}</div>${action}</div>`; }
 export function section(title, body) { return `<section class="section"><h3 class="section-title">${esc(title)}</h3>${body}</section>`; }
+// Dates the way people say them: Today, Yesterday, then the day.
+export function dayKey(iso) { const d = new Date(iso); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+export function dayLabel(iso) {
+  const d = new Date(iso), now = new Date();
+  const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(now) - start(d)) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  const opts = { weekday: 'long', day: 'numeric', month: 'long' };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+  return d.toLocaleDateString(undefined, opts);
+}
+export function timeLabel(iso) { return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
+export function shortDate(iso) { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); }
+export function avatarMarkup(person, extra = '') {
+  const url = safeHttpUrl(person?.avatar_url);
+  return `<span class="avatar${extra ? ' ' + extra : ''}">${url ? `<img src="${esc(url)}" alt="">` : esc(initials(person?.display_name || '?'))}</span>`;
+}
+export { icon };
 export function empty(message) { return `<p class="empty-state">${esc(message)}</p>`; }
 export function profileLink(person, label = '') {
   const name = person?.display_name || 'Member';

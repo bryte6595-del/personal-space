@@ -2,7 +2,7 @@
 import { loadGroups, groupItemMarkup, openGroup, submitGroupMessage } from './groups.js';
 import { refreshNotificationBadges, updatePresenceDots } from './realtime.js';
 import { dom, ps } from './state.js';
-import { $, $$, blockedMessage, empty, esc, initials, prepareImage, profileLink, safeHttpUrl, toast } from './utils.js';
+import { $, $$, blockedMessage, dayKey, dayLabel, empty, esc, initials, prepareImage, profileLink, safeHttpUrl, toast } from './utils.js';
 
 const EMOJI = ["😀","😂","🥰","😍","😉","😊","😎","😭","😢","😡","👍","👎","👏","🙏","❤️","🔥","🎉","💯","🤔","🙌","😘","🤣","😅","💔","✨","🌹","☀️","💪"];
 export const CHAT_IMAGE_TYPES = ['image/jpeg','image/png','image/webp','image/gif'];
@@ -69,7 +69,8 @@ export function resetAttachment() {
 }
 // Draws the speech bubbles for a list of messages (private or group).
 export async function messageBubbles(messages, { showNames = false, nameOf = () => '' } = {}) {
-  const rows = await Promise.all(messages.map(async m => {
+  const days = messages.map(m => dayKey(m.created_at));
+  const rows = await Promise.all(messages.map(async (m, i) => {
     let imageMarkup = '';
     if (m.media_path) {
       const signed = await ps.supabase.storage.from('message-media').createSignedUrl(m.media_path, 3600);
@@ -78,7 +79,8 @@ export async function messageBubbles(messages, { showNames = false, nameOf = () 
     }
     const mine = m.sender_id === ps.currentUser.id;
     const who = showNames && !mine ? `<span class="chat-sender">${esc(nameOf(m.sender_id))}</span>` : '';
-    return `<div class="chat-bubble-row ${mine ? 'sent' : 'received'}"><div class="chat-bubble">${who}${m.body ? `<div>${esc(m.body)}</div>` : ''}${imageMarkup}<span class="chat-bubble-time">${new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div></div>`;
+    const chip = i === 0 || days[i] !== days[i - 1] ? `<div class="day-chip"><span>${esc(dayLabel(m.created_at))}</span></div>` : '';
+    return `${chip}<div class="chat-bubble-row ${mine ? 'sent' : 'received'}"><div class="chat-bubble">${who}${m.body ? `<div>${esc(m.body)}</div>` : ''}${imageMarkup}<span class="chat-bubble-time">${new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div></div>`;
   }));
   return rows.join('');
 }
