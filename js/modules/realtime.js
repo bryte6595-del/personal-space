@@ -2,6 +2,7 @@
 import { appendMessage, markRead, openChat, renderChats } from './chats.js';
 import { groupUnreadCount } from './groups.js';
 import { icon } from './icons.js';
+import { playSound } from './sound.js';
 import { refreshPostComments } from './posts.js';
 import { renderView } from './router.js';
 import { loadProfileTab } from './profile.js';
@@ -162,20 +163,21 @@ export async function loadNotificationPanel() {
   if (posts.data?.length) setPostSeenAt(posts.data[0].created_at);
   await refreshNotificationBadges();
 }
+const notify = text => { toast(text); playSound(); };
 export async function handleRealtimeNotification(payload) {
   if (!ps.currentUser || payload.eventType !== 'INSERT') return;
   const row = payload.new || {};
   if (payload.table === 'messages' && row.recipient_id === ps.currentUser.id) {
     const { data } = await ps.supabase.from('profiles').select('display_name').eq('id', row.sender_id).maybeSingle();
-    toast(`New message from ${data?.display_name || 'someone'}`);
+    notify(`New message from ${data?.display_name || 'someone'}`);
   } else if (payload.table === 'friendships' && row.addressee_id === ps.currentUser.id && row.status === 'pending') {
     const { data } = await ps.supabase.from('profiles').select('display_name').eq('id', row.requester_id).maybeSingle();
-    toast(`New friend request from ${data?.display_name || 'someone'}`);
+    notify(`New friend request from ${data?.display_name || 'someone'}`);
   } else if (payload.table === 'posts' && row.user_id !== ps.currentUser.id) {
     const { data: follow } = await ps.supabase.from('follows').select('follower_id').eq('follower_id', ps.currentUser.id).eq('followed_id', row.user_id).maybeSingle();
     if (follow) {
       const { data } = await ps.supabase.from('profiles').select('display_name').eq('id', row.user_id).maybeSingle();
-      toast(`New post from ${data?.display_name || 'someone you follow'}`);
+      notify(`New post from ${data?.display_name || 'someone you follow'}`);
     }
   }
   if (ps.notificationRefreshTimer) window.clearTimeout(ps.notificationRefreshTimer);
@@ -190,6 +192,7 @@ function startGroupRealtime(userId) {
       timer = null;
       refreshNotificationBadges();
       if (!ps.currentUser || ps.currentView !== 'messages') return;
+      if (row?.sender_id && row.sender_id !== ps.currentUser.id) playSound();
       if (row?.group_id && ps.activeChatGroup === row.group_id) { if (row.sender_id !== ps.currentUser.id) appendMessage(row); }
       else if (!isTypingInView()) renderChats();
     }, 300);

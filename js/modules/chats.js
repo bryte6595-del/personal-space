@@ -85,7 +85,7 @@ export async function messageBubbles(messages, { showNames = false, nameOf = () 
     let imageMarkup = '';
     if (m.media_path) {
       const signed = await ps.supabase.storage.from('message-media').createSignedUrl(m.media_path, 3600);
-      if (!signed.error && signed.data?.signedUrl) imageMarkup = `<button type="button" class="chat-image-open" data-chat-image="${esc(signed.data.signedUrl)}" aria-label="View attached image"><img src="${esc(signed.data.signedUrl)}" alt="${esc(m.media_name || 'Image attachment')}" loading="lazy"></button>`;
+      if (!signed.error && signed.data?.signedUrl) imageMarkup = `<button type="button" class="chat-image-open" data-chat-image="${esc(signed.data.signedUrl)}" aria-label="View attached image"><img src="${esc(signed.data.signedUrl)}" alt="${esc(m.media_name || 'Image attachment')}"></button>`;
       else imageMarkup = '<span class="muted chat-image-unavailable">Image unavailable</span>';
     }
     const mine = m.sender_id === ps.currentUser.id;
@@ -207,6 +207,7 @@ export async function openChat(userId) {
   if (ps.activeChatUser !== userId) return;   // you opened another chat while this one was loading
   const html = await messageBubbles(data || []);
   box.innerHTML = html || empty('No messages yet. Start the conversation.');
+  box.dataset.pinned = '1';
   box.scrollTop = box.scrollHeight;
   await ps.supabase.from('messages').update({ read_at: new Date().toISOString() }).eq('sender_id', userId).eq('recipient_id', ps.currentUser.id).is('read_at', null);
   $(`.friend-chat-item[data-chat-user="${userId}"] .conversation-unread`)?.remove();

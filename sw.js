@@ -22,3 +22,32 @@ self.addEventListener('fetch', event => {
     return refresh.catch(() => (request.mode === 'navigate' ? cache.match('index.html') : Response.error()));
   }));
 });
+
+// ---- Push notifications (alerts when the site is closed) ----
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // If the site is open and in front, the in-app pop-up and sound already tell you.
+    if (windows.some(w => w.visibilityState === 'visible')) return;
+    await self.registration.showNotification(data.title || 'Personal Space', {
+      body: data.body || '',
+      icon: 'assets/icon-192.png',
+      badge: 'assets/icon-192.png',
+      tag: data.tag || undefined,
+      renotify: Boolean(data.tag),
+      data: { url: data.url || './' }
+    });
+  })());
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find(w => w.url.startsWith(self.registration.scope));
+    if (open) { await open.focus(); if ('navigate' in open) { try { await open.navigate(target); } catch { /* ignore */ } } return; }
+    await self.clients.openWindow(target);
+  })());
+});

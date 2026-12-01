@@ -1,5 +1,7 @@
 // All clicks, typing and form submits are handled here, then passed to the right feature.
 import { handleAuth } from './auth.js';
+import { forgetPushDevice, togglePush } from './push.js';
+import { playSound, setSound, soundOn, unlockSound } from './sound.js';
 import { clearReply, gotoMessage, leaveTypingChannel, notifyTyping, openChat, startReply, submitMessage } from './chats.js';
 import { addGroupMembers, createGroup, leaveGroup, openGroup, removeGroupMember, renameGroup, showNewGroupForm, toggleGroupPanel } from './groups.js';
 import { acceptFriend, refreshConnections, searchPeople, sendFriendRequest, switchPeopleTab } from './people.js';
@@ -56,7 +58,7 @@ export function bindEvents() {
   if (modeButton) { setMode(modeButton.dataset.setMode); return; }
   const accentButton = event.target.closest('[data-set-accent]');
   if (accentButton) { setAccent(accentButton.dataset.setAccent); return; }
-    if (event.target.closest('#logout-button, [data-logout]')) { stopRealtime(); await ps.supabase.auth.signOut(); ps.currentUser = null; ps.currentProfile = null; showAuth(); return; }
+    if (event.target.closest('#logout-button, [data-logout]')) { stopRealtime(); await forgetPushDevice(); await ps.supabase.auth.signOut(); ps.currentUser = null; ps.currentProfile = null; showAuth(); return; }
     if (event.target.closest('[data-action="retry"]')) { renderView(); return; }
     if (event.target.closest('[data-load-new-posts]')) { await renderHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (event.target.closest('[data-chat-back]')) { leaveTypingChannel(); clearReply(); dom.viewContainer.classList.remove('has-active-chat'); ps.activeChatUser = null; ps.activeChatGroup = null; ps.activeGroup = null; history.replaceState({ view:'messages' }, '', 'chats.html'); return; }
@@ -64,6 +66,8 @@ export function bindEvents() {
     const insertEmoji = event.target.closest('[data-insert-emoji]'); if (insertEmoji) { const input = $('#message-form textarea[name=body]'); if (input && !input.disabled) { const start = input.selectionStart ?? input.value.length; const end = input.selectionEnd ?? input.value.length; input.value = input.value.slice(0,start) + insertEmoji.dataset.insertEmoji + input.value.slice(end); input.focus(); const pos = start + insertEmoji.dataset.insertEmoji.length; input.setSelectionRange(pos,pos); } const picker = $('#message-emoji-picker'); if (picker) picker.hidden = true; return; }
     const delPost = event.target.closest('[data-delete-post]'); if (delPost) { if (!confirm('Delete this post?')) return; const postId = delPost.dataset.deletePost; const media = await ps.supabase.from('post_media').select('storage_path').eq('post_id', postId); if (media.error) return toast(media.error.message); const paths = (media.data || []).map(x => x.storage_path); const removed = await ps.supabase.from('posts').delete().eq('id', postId).eq('user_id', ps.currentUser.id); if (removed.error) return toast(removed.error.message); if (paths.length) await ps.supabase.storage.from('user-media').remove(paths); toast('Post deleted.'); deletePostCard(postId); return; }
     const imageButton = event.target.closest('[data-post-image]'); if (imageButton) { openPostImage(imageButton); return; }
+    const soundBtn = event.target.closest('[data-toggle-sound]'); if (soundBtn) { const next = !soundOn(); setSound(next); soundBtn.setAttribute('aria-pressed', String(next)); soundBtn.textContent = next ? 'Sound on' : 'Sound off'; unlockSound(); if (next) playSound(); return; }
+    const pushBtn = event.target.closest('[data-push-toggle]'); if (pushBtn) { await togglePush(pushBtn); return; }
     const replyBtn = event.target.closest('[data-reply-message]'); if (replyBtn) { startReply(replyBtn.dataset.replyMessage); return; }
     if (event.target.closest('[data-cancel-reply]')) { clearReply(); return; }
     const gotoBtn = event.target.closest('[data-goto-message]'); if (gotoBtn) { gotoMessage(gotoBtn.dataset.gotoMessage); return; }
@@ -129,6 +133,16 @@ export function bindEvents() {
     if (event.target.closest('#reset-password')) { const { error } = await ps.supabase.auth.resetPasswordForEmail(ps.currentUser.email, { redirectTo: window.location.origin }); toast(error ? error.message : 'Password reset email requested.'); }
   });
   let peopleTimer = null;
+  ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, unlockSound, { passive: true }));
+  // When a picture finishes loading inside a chat, stay at the bottom (unless you scrolled up on purpose).
+  document.addEventListener('load', event => {
+    const box = event.target?.closest?.('#chat-messages');
+    if (box && event.target.tagName === 'IMG' && box.dataset.pinned !== '0') box.scrollTop = box.scrollHeight;
+  }, true);
+  document.addEventListener('scroll', event => {
+    const box = event.target;
+    if (box?.id === 'chat-messages') box.dataset.pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 120 ? '1' : '0';
+  }, true);
   document.addEventListener('input', event => {
     if (event.target.matches('#message-form textarea[name=body]')) {
       const box = event.target; box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 140) + 'px';

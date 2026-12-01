@@ -82,6 +82,7 @@ export async function openGroup(groupId) {
   const html = await messageBubbles(msgs.data || [], { showNames: true, nameOf });
   if (ps.activeChatGroup !== groupId) return;
   box.innerHTML = html || empty('No messages yet. Say hello.');
+  box.dataset.pinned = '1';
   box.scrollTop = box.scrollHeight;
   await ps.supabase.from('group_members').update({ last_read_at: new Date().toISOString() }).eq('group_id', groupId).eq('user_id', ps.currentUser.id);
   $(`.friend-chat-item[data-chat-group="${groupId}"] .conversation-unread`)?.remove();
