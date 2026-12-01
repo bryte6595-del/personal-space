@@ -19,7 +19,7 @@ export async function loadProfile() {
 
 const OWN_TABS = [['posts', 'Posts'], ['photos', 'Photos'], ['projects', 'Projects'], ['movies', 'Movies'], ['recommendations', 'Recommendations']];
 const tabsMarkup = (tabs, active, attr) => `<nav class="tabs" role="tablist" aria-label="Profile sections">${tabs.map(([id, label]) => `<button type="button" role="tab" class="tab${id === active ? ' active' : ''}" ${attr}="${id}" aria-selected="${id === active}">${esc(label)}</button>`).join('')}</nav>`;
-const bannerMarkup = url => `<div class="banner${url ? '' : ' banner-pattern'}">${url ? `<img src="${esc(url)}" alt="">` : ''}</div>`;
+const bannerMarkup = url => `<div class="banner${url ? ' viewable' : ' banner-pattern'}"${url ? ` data-view-image="${esc(url)}" role="button" tabindex="0" aria-label="View banner"` : ''}>${url ? `<img src="${esc(url)}" alt="">` : ''}</div>`;
 
 // --- Your own profile -----------------------------------------------------
 export async function renderProfile() {

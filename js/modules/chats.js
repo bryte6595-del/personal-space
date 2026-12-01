@@ -1,6 +1,7 @@
 // Private chat between friends. Group chats live in groups.js and share this page.
 import { loadGroups, groupItemMarkup, openGroup, submitGroupMessage } from './groups.js';
 import { refreshNotificationBadges, updatePresenceDots } from './realtime.js';
+import { icon } from './icons.js';
 import { dom, ps } from './state.js';
 import { $, $$, blockedMessage, dayKey, dayLabel, empty, esc, initials, prepareImage, profileLink, safeHttpUrl, toast } from './utils.js';
 
@@ -43,7 +44,7 @@ export async function renderChats() {
   const list = entries.length ? entries.map(e => e.html).join('') : empty('You need an accepted friend connection before messaging.');
   dom.viewContainer.classList.add('messages-view');
   dom.viewContainer.innerHTML =
-    `<div class="message-layout friends-message-layout"><aside class="conversation-list"><div class="conversation-head"><strong>Chats</strong>${groupData.available ? '<button class="button subtle" type="button" data-new-group>＋ New group</button>' : ''}</div><label class="message-search-label"><span class="sr-only">Search chats</span><input id="message-friend-search" type="search" placeholder="Search chats…" autocomplete="off"></label><div id="message-friend-list">${list}</div><p id="message-no-results" class="muted" hidden>No matching chats.</p></aside><section class="chat-panel"><div class="chat-peer-header" id="chat-peer-header">${empty('Select a chat to start.')}</div><div id="group-panel" class="group-panel" hidden></div><div class="chat-messages" id="chat-messages">${empty('Your conversation will appear here.')}</div><div id="message-image-preview" class="message-image-preview" hidden></div><form id="message-form" class="chat-compose"><label class="message-attach" title="Attach an image" aria-label="Attach an image">＋<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden disabled></label><div class="emoji-picker-wrap"><button type="button" class="emoji-toggle" data-toggle-emoji disabled aria-label="Choose emoji" title="Choose emoji">☺</button><div class="emoji-picker" id="message-emoji-picker" hidden>${EMOJI.map(emoji => `<button type="button" data-insert-emoji="${emoji}">${emoji}</button>`).join('')}</div></div><textarea name="body" rows="2" placeholder="Write a message…" aria-label="Message" maxlength="5000" enterkeyhint="enter" disabled></textarea><button class="button primary" type="submit" disabled>Send</button></form></section></div>`;
+    `<div class="message-layout friends-message-layout"><aside class="conversation-list"><div class="conversation-head"><strong>Chats</strong>${groupData.available ? '<button class="button subtle" type="button" data-new-group>＋ New group</button>' : ''}</div><label class="message-search-label"><span class="sr-only">Search chats</span><input id="message-friend-search" type="search" placeholder="Search chats…" autocomplete="off"></label><div id="message-friend-list">${list}</div><p id="message-no-results" class="muted" hidden>No matching chats.</p></aside><section class="chat-panel"><div class="chat-peer-header" id="chat-peer-header">${empty('Select a chat to start.')}</div><div id="group-panel" class="group-panel" hidden></div><div class="chat-messages" id="chat-messages">${empty('Your conversation will appear here.')}</div><div id="message-image-preview" class="message-image-preview" hidden></div><div id="reply-strip" class="reply-strip" hidden><div class="reply-strip-text" id="reply-strip-text"></div><button type="button" class="icon-button" data-cancel-reply aria-label="Cancel reply">${icon('close')}</button></div><form id="message-form" class="chat-compose"><label class="message-attach" title="Attach an image" aria-label="Attach an image">${icon('clip')}<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden disabled></label><div class="emoji-picker-wrap"><button type="button" class="emoji-toggle" data-toggle-emoji disabled aria-label="Choose emoji" title="Choose emoji">${icon('smile')}</button><div class="emoji-picker" id="message-emoji-picker" hidden>${EMOJI.map(emoji => `<button type="button" data-insert-emoji="${emoji}">${emoji}</button>`).join('')}</div></div><textarea name="body" rows="1" placeholder="Write a message…" aria-label="Message" maxlength="5000" enterkeyhint="enter" disabled></textarea><button class="send-button" type="submit" disabled aria-label="Send">${icon('send')}</button></form></section></div>`;
   const selectedGroup = keepGroup && groupData.items.find(g => g.id === keepGroup);
   const selected = people.find(p => p.id === keepChat);
   ps.activeChatUser = null;
@@ -62,15 +63,25 @@ export function setComposerEnabled(enabled) {
 }
 // Clears a picked-but-unsent image when you move to another chat.
 export function resetAttachment() {
+  clearReply();
   const oldInput = $('#message-form input[name="image"]'); if (oldInput) oldInput.value = '';
   if (ps.messagePreviewUrl) URL.revokeObjectURL(ps.messagePreviewUrl);
   ps.messagePreviewUrl = null;
   const oldPreview = $('#message-image-preview'); if (oldPreview) { oldPreview.hidden = true; oldPreview.innerHTML = ''; }
 }
-// Draws the speech bubbles for a list of messages (private or group).
-export async function messageBubbles(messages, { showNames = false, nameOf = () => '' } = {}) {
-  const days = messages.map(m => dayKey(m.created_at));
+const clockTime = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const ticksMarkup = m => (m.group_id ? '' : `<span class="ticks${m.read_at ? ' read' : ''}" data-ticks="${m.id}" title="${m.read_at ? 'Read' : 'Sent'}">${icon(m.read_at ? 'checks' : 'check')}</span>`);
+export function markRead(messageId) {
+  const el = $(`[data-ticks="${messageId}"]`);
+  if (el) { el.classList.add('read'); el.title = 'Read'; el.innerHTML = icon('checks'); }
+}
+// Draws the speech bubbles for a list of messages (private or group). "prev" describes the bubble just above (when adding one).
+export async function messageBubbles(messages, { showNames = false, nameOf = () => '', prev = null } = {}) {
+  const byId = Object.fromEntries(messages.map(m => [m.id, m]));
   const rows = await Promise.all(messages.map(async (m, i) => {
+    const before = i === 0 ? prev : { sender: messages[i - 1].sender_id, day: dayKey(messages[i - 1].created_at), ts: new Date(messages[i - 1].created_at).getTime() };
+    const day = dayKey(m.created_at);
+    const ts = new Date(m.created_at).getTime();
     let imageMarkup = '';
     if (m.media_path) {
       const signed = await ps.supabase.storage.from('message-media').createSignedUrl(m.media_path, 3600);
@@ -78,11 +89,95 @@ export async function messageBubbles(messages, { showNames = false, nameOf = () 
       else imageMarkup = '<span class="muted chat-image-unavailable">Image unavailable</span>';
     }
     const mine = m.sender_id === ps.currentUser.id;
-    const who = showNames && !mine ? `<span class="chat-sender">${esc(nameOf(m.sender_id))}</span>` : '';
-    const chip = i === 0 || days[i] !== days[i - 1] ? `<div class="day-chip"><span>${esc(dayLabel(m.created_at))}</span></div>` : '';
-    return `${chip}<div class="chat-bubble-row ${mine ? 'sent' : 'received'}"><div class="chat-bubble">${who}${m.body ? `<div>${esc(m.body)}</div>` : ''}${imageMarkup}<span class="chat-bubble-time">${new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div></div>`;
+    const newGroup = !before || before.sender !== m.sender_id || before.day !== day || ts - before.ts > 5 * 60 * 1000;
+    const who = showNames && !mine && newGroup ? `<span class="chat-sender">${esc(nameOf(m.sender_id))}</span>` : '';
+    const chip = !before || before.day !== day ? `<div class="day-chip"><span>${esc(dayLabel(m.created_at))}</span></div>` : '';
+    let quote = '';
+    if (m.reply_to) {
+      const original = byId[m.reply_to];
+      const domText = $(`[data-message="${m.reply_to}"] .chat-text`)?.textContent;
+      const domSender = $(`[data-message="${m.reply_to}"]`)?.dataset.sender;
+      const senderId = original?.sender_id || domSender;
+      const text = original ? (original.body || (original.media_path ? 'Photo' : '')) : (domText ?? '');
+      quote = `<button type="button" class="chat-quote" data-goto-message="${m.reply_to}"><strong>${senderId ? (senderId === ps.currentUser.id ? 'You' : esc(ps.chatProfiles[senderId]?.display_name || nameOf(senderId) || 'Member')) : 'Earlier message'}</strong><span>${esc(String(text).slice(0, 90))}</span></button>`;
+    }
+    return `${chip}<div class="chat-bubble-row ${mine ? 'sent' : 'received'} ${newGroup ? 'tail' : 'cont'}" data-message="${m.id}" data-sender="${m.sender_id}" data-day="${day}" data-ts="${ts}"><div class="chat-bubble">${who}${quote}${m.body ? `<div class="chat-text">${esc(m.body)}</div>` : ''}${imageMarkup}<span class="chat-meta"><time>${clockTime(m.created_at)}</time>${mine ? ticksMarkup(m) : ''}</span></div><button type="button" class="bubble-reply" data-reply-message="${m.id}" aria-label="Reply to this message" title="Reply">${icon('reply')}</button></div>`;
   }));
   return rows.join('');
+}
+// Adds one message to the open chat without reloading it.
+export async function appendMessage(row) {
+  const box = $('#chat-messages');
+  if (!box || !row?.id || $(`[data-message="${row.id}"]`)) return;
+  const bubbles = box.querySelectorAll('.chat-bubble-row');
+  const last = bubbles[bubbles.length - 1];
+  const nearBottom = row.sender_id === ps.currentUser.id || box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  box.querySelectorAll('.empty-state').forEach(el => el.remove());
+  const html = await messageBubbles([row], { showNames: Boolean(row.group_id), nameOf: id => ps.chatProfiles[id]?.display_name || 'Member', prev: last ? { sender: last.dataset.sender, day: last.dataset.day, ts: Number(last.dataset.ts) } : null });
+  if ($(`[data-message="${row.id}"]`)) return;
+  box.insertAdjacentHTML('beforeend', html);
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+// --- Reply to a message ---
+export function startReply(messageId) {
+  const bubble = $(`[data-message="${messageId}"]`);
+  if (!bubble) return;
+  const sender = bubble.dataset.sender;
+  const name = sender === ps.currentUser.id ? 'You' : (ps.chatProfiles[sender]?.display_name || 'Member');
+  const text = bubble.querySelector('.chat-text')?.textContent || 'Photo';
+  ps.replyTo = { id: messageId, name, text };
+  const strip = $('#reply-strip');
+  if (strip) { $('#reply-strip-text').innerHTML = `<strong>${esc(name)}</strong><span>${esc(text.slice(0, 120))}</span>`; strip.hidden = false; }
+  $('#message-form textarea[name=body]')?.focus();
+}
+export function clearReply() {
+  ps.replyTo = null;
+  const strip = $('#reply-strip');
+  if (strip) strip.hidden = true;
+}
+export function gotoMessage(messageId) {
+  const el = $(`[data-message="${messageId}"]`);
+  if (!el) return toast('That message is not on screen.');
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('flash'); window.setTimeout(() => el.classList.remove('flash'), 1400);
+}
+// --- "typing…" (a free live channel, nothing is stored) ---
+function typingKey() {
+  if (ps.activeChatGroup) return 'g-' + ps.activeChatGroup;
+  if (ps.activeChatUser) return 'u-' + [ps.currentUser.id, ps.activeChatUser].sort().join('-');
+  return null;
+}
+export function ensureTypingChannel() {
+  const key = typingKey();
+  if (!key || !ps.supabase.channel) return;
+  if (ps.typing?.key === key) return;
+  leaveTypingChannel();
+  const channel = ps.supabase.channel('typing-' + key, { config: { broadcast: { self: false } } });
+  channel.on('broadcast', { event: 'typing' }, message => showTyping(message?.payload?.user));
+  channel.subscribe(() => {});
+  ps.typing = { key, channel, last: 0, timer: null };
+}
+export function leaveTypingChannel() {
+  if (!ps.typing) return;
+  window.clearTimeout(ps.typing.timer);
+  try { ps.supabase.removeChannel(ps.typing.channel); } catch { /* nothing to do */ }
+  ps.typing = null;
+  $('#chat-peer-header')?.classList.remove('is-typing');
+}
+export function notifyTyping() {
+  const t = ps.typing;
+  if (!t || Date.now() - t.last < 2000) return;
+  t.last = Date.now();
+  try { t.channel.send({ type: 'broadcast', event: 'typing', payload: { user: ps.currentUser.id } }); } catch { /* ignore */ }
+}
+function showTyping(userId) {
+  const header = $('#chat-peer-header');
+  const line = $('#typing-line');
+  if (!header || !line || !userId || userId === ps.currentUser.id || !ps.typing) return;
+  line.textContent = ps.activeChatGroup ? `${ps.chatProfiles[userId]?.display_name?.split(' ')[0] || 'Someone'} is typing…` : 'typing…';
+  header.classList.add('is-typing');
+  window.clearTimeout(ps.typing.timer);
+  ps.typing.timer = window.setTimeout(() => header.classList.remove('is-typing'), 3500);
 }
 export async function openChat(userId) {
   if (ps.activeChatUser !== userId) resetAttachment();
@@ -105,7 +200,8 @@ export async function openChat(userId) {
   }
   const peer = ps.chatProfiles[userId] || { id: userId, display_name: 'Friend', username: 'unknown' };
   const peerHeader = $('#chat-peer-header');
-  if (peerHeader) peerHeader.innerHTML = `<button type="button" class="chat-back-button" data-chat-back aria-label="Back to chats">‹</button>${profileLink(peer, 'View profile')}<span class="chat-peer-presence"><i class="presence-dot${ps.onlineUserIds.has(userId) ? ' is-online' : ''}" data-presence-user="${userId}"></i>${ps.onlineUserIds.has(userId) ? 'Online' : 'Offline'}</span>`;
+  if (peerHeader) peerHeader.innerHTML = `<button type="button" class="chat-back-button" data-chat-back aria-label="Back to chats">‹</button>${profileLink(peer, 'View profile')}<span class="chat-peer-presence"><i class="presence-dot${ps.onlineUserIds.has(userId) ? ' is-online' : ''}" data-presence-user="${userId}"></i>${ps.onlineUserIds.has(userId) ? 'Online' : 'Offline'}</span><span class="typing-line" id="typing-line"></span>`;
+  ensureTypingChannel();
   const { data, error } = await ps.supabase.from('messages').select('*').or(`and(sender_id.eq.${ps.currentUser.id},recipient_id.eq.${userId}),and(sender_id.eq.${userId},recipient_id.eq.${ps.currentUser.id})`).order('created_at', { ascending: true });
   if (error) { box.innerHTML = `<p class="error-text">${esc(error.message)}</p>`; return; }
   if (ps.activeChatUser !== userId) return;   // you opened another chat while this one was loading
@@ -137,9 +233,10 @@ export async function submitMessage(form) {
     if (upload.error) return toast(upload.error.message);
   }
   const media = { media_path: mediaPath, media_type: file?.type || null, media_name: file?.name || null, media_size: file?.size || null };
-  const { error } = chatGroup
-    ? await submitGroupMessage(chatGroup, body, media)
-    : await ps.supabase.from('messages').insert({ sender_id: ps.currentUser.id, recipient_id: chatUser, body, ...media });
+  const extra = ps.replyTo ? { reply_to: ps.replyTo.id } : {};
+  const { data: sent, error } = chatGroup
+    ? await submitGroupMessage(chatGroup, body, { ...media, ...extra })
+    : await ps.supabase.from('messages').insert({ sender_id: ps.currentUser.id, recipient_id: chatUser, body, ...media, ...extra }).select('*').single();
   if (error) {
     if (mediaPath) await ps.supabase.storage.from('message-media').remove([mediaPath]);
     return toast(chatGroup ? error.message : blockedMessage(error, 'You cannot message this person.'));
@@ -148,5 +245,12 @@ export async function submitMessage(form) {
   ps.messagePreviewUrl = null;
   form.reset();
   const preview = $('#message-image-preview'); if (preview) { preview.hidden = true; preview.innerHTML = ''; }
-  if (chatGroup) await openGroup(chatGroup); else await openChat(chatUser);
+  clearReply();
+  const box = $('#chat-messages');
+  const textarea = form.querySelector('textarea[name=body]'); if (textarea) textarea.style.height = '';
+  if (sent && ((chatGroup && ps.activeChatGroup === chatGroup) || (chatUser && ps.activeChatUser === chatUser)) && box) {
+    await appendMessage(sent);
+    const preview = $(chatGroup ? `.friend-chat-item[data-chat-group="${chatGroup}"] .conversation-preview` : `.friend-chat-item[data-chat-user="${chatUser}"] .conversation-preview`);
+    if (preview) preview.textContent = `You: ${(body || '📷 Image').slice(0, 54)}`;
+  } else if (chatGroup) await openGroup(chatGroup); else await openChat(chatUser);
 }

@@ -64,11 +64,13 @@ export async function buildPostItems(posts, { allowDelete = false, separators = 
   if (missing.length) { const r = await ps.supabase.from('profiles').select('id,username,display_name,avatar_url').in('id', missing); if (r.error) throw r.error; likerProfiles = r.data || []; }
   const ctx = await commentContext(comments, [...known, ...likerProfiles]);
   const mediaByPost = {};
-  await Promise.all((mediaResult.data || []).map(async item => {
-    const signed = await ps.supabase.storage.from('user-media').createSignedUrl(item.storage_path, 3600);
+  const mediaRows = mediaResult.data || [];
+  if (mediaRows.length) {
+    const signed = await ps.supabase.storage.from('user-media').createSignedUrls(mediaRows.map(item => item.storage_path), 3600);
     if (signed.error) throw signed.error;
-    (mediaByPost[item.post_id] ||= []).push({ ...item, url: signed.data.signedUrl });
-  }));
+    const urlByPath = Object.fromEntries((signed.data || []).map(entry => [entry.path, entry.signedUrl]));
+    for (const item of mediaRows) (mediaByPost[item.post_id] ||= []).push({ ...item, url: urlByPath[item.storage_path] });
+  }
   const likesByPost = {}, likersByPost = {}, commentsByPost = {};
   for (const like of likesResult.data || []) {
     const item = (likesByPost[like.post_id] ||= { count: 0, mine: false });

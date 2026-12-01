@@ -38,7 +38,8 @@ export function timeLabel(iso) { return new Date(iso).toLocaleTimeString(undefin
 export function shortDate(iso) { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); }
 export function avatarMarkup(person, extra = '') {
   const url = safeHttpUrl(person?.avatar_url);
-  return `<span class="avatar${extra ? ' ' + extra : ''}">${url ? `<img src="${esc(url)}" alt="">` : esc(initials(person?.display_name || '?'))}</span>`;
+  const viewable = url && extra.includes('xl');
+  return `<span class="avatar${extra ? ' ' + extra : ''}${viewable ? ' viewable' : ''}"${viewable ? ` data-view-image="${esc(url)}" role="button" tabindex="0" aria-label="View picture"` : ''}>${url ? `<img src="${esc(url)}" alt="">` : esc(initials(person?.display_name || '?'))}</span>`;
 }
 export { icon };
 export function empty(message) { return `<p class="empty-state">${esc(message)}</p>`; }

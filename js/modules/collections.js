@@ -16,9 +16,11 @@ export async function photosMarkup() {
   const { data: items, error } = await ps.supabase.from('media_items').select('*').eq('user_id', ps.currentUser.id).eq('media_type', 'image').order('created_at', { ascending: false });
   if (error) throw error;
   const tiles = [];
+  const paths = (items || []).map(item => item.storage_path).filter(Boolean);
+  const signedByPath = {};
+  if (paths.length) { const signed = await ps.supabase.storage.from('user-media').createSignedUrls(paths, 3600); for (const entry of signed.data || []) if (entry.signedUrl) signedByPath[entry.path] = entry.signedUrl; }
   for (const item of items || []) {
-    let url = safeHttpUrl(item.public_url) || null;
-    if (item.storage_path) { const signed = await ps.supabase.storage.from('user-media').createSignedUrl(item.storage_path, 3600); if (!signed.error) url = signed.data.signedUrl; }
+    const url = signedByPath[item.storage_path] || safeHttpUrl(item.public_url) || null;
     tiles.push(`<figure class="photo-tile">${url ? `<button type="button" class="post-image-open photo" data-post-image="${esc(url)}" data-image-index="0" aria-label="Open photo"><img src="${esc(url)}" alt="${esc(item.title)}" loading="lazy"></button>` : '<p class="muted">Photo unavailable.</p>'}<figcaption><span>${esc(item.title)}</span><button class="text-button" type="button" data-delete-media="${item.id}" data-storage-path="${esc(item.storage_path || '')}" aria-label="Delete photo">${icon('trash')}</button></figcaption></figure>`);
   }
   return addButton('media-form', 'Add a photo') +

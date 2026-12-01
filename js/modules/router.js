@@ -26,10 +26,11 @@ export async function go(view, options = {}) {
   const currentPath = location.pathname.split('/').pop() || 'index.html';
   const currentQuery = location.search.replace(/^\?/, '');
   if (currentPath !== route || currentQuery !== query) {
-    // Same page, only a different tab: no reload needed.
+    // Moving around inside the site never reloads it (that is what made pages feel slow).
+    // Only a different tab on the same page replaces the address instead of adding a history step.
     const sameBase = currentPath === route && currentQuery.replace(/(^|&)tab=[^&]*/, '') === query.replace(/(^|&)tab=[^&]*/, '');
-    if (!(sameBase && ps.currentView === nextView && (nextView === 'profile' || nextView === 'people'))) { window.location.assign(target); return; }
-    history.replaceState({}, '', target);
+    history[sameBase ? 'replaceState' : 'pushState']({}, '', target);
+    if (!sameBase) window.scrollTo(0, 0);
   }
   if (nextView === 'messages' && ps.currentView !== 'messages' && !options.chat && !options.group) { ps.activeChatUser = null; ps.activeChatGroup = null; }
   ps.currentView = nextView;
@@ -47,7 +48,7 @@ export async function renderView() {
   syncTabs();
   dom.viewContainer.innerHTML = '<p class="muted loading">Loading…</p>';
   try {
-    await loadProfile();
+    if (!ps.currentProfile) await loadProfile();
     if (token !== ps.renderToken) return;
     const pages = { home: renderHome, profile: renderProfile, 'public-profile': renderPublicProfile, people: renderPeople, messages: renderChats, settings: renderSettings };
     await (pages[ps.currentView] || renderHome)();

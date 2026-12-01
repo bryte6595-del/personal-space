@@ -13,7 +13,7 @@ export function renderSettings() {
     <section class="card"><h2>Appearance</h2><div class="choice-row" role="group" aria-label="Mode">${modeButtons}</div><div class="swatch-row" role="group" aria-label="Accent colour">${accentButtons}</div></section>
     <section class="card"><h2>Install on your phone</h2><button class="button primary" id="install-app" type="button" hidden>${icon('plus')}<span>Install app</span></button><p class="muted" id="install-help"><strong>Android:</strong> browser menu, then “Install app”.<br><strong>iPhone:</strong> Share, then “Add to Home Screen”.</p></section>
     <section class="card"><h2>Account</h2><p>${esc(ps.currentUser.email || '')}<br><span class="muted">@${esc(ps.currentProfile.username)}</span></p><button class="button" id="reset-password" type="button">Send password reset email</button></section>
-    <section class="card"><h2>Privacy</h2><p class="muted">Posts are Public, Friends only or Private. Your photo library is only for you. Projects, movies and recommendations stay private unless you make them public.</p></section>
+    <section class="card"><h2>Privacy</h2><ul class="plain-points muted"><li>Each post is Public, Friends only or Private. You can change it later with Edit.</li><li>Your profile can be shown to Everyone or to Friends only (Profile, Edit profile).</li><li>Your photo library is only for you.</li><li>Group chats show your name and picture to the other members, even if you are not friends.</li><li>Someone you block cannot see your posts or message you.</li></ul></section>
   </div>`;
   showInstallButton();
 }

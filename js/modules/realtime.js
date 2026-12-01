@@ -1,6 +1,6 @@
 // Live updates, online dots and notifications.
-import { openChat, renderChats } from './chats.js';
-import { groupUnreadCount, openGroup } from './groups.js';
+import { appendMessage, markRead, openChat, renderChats } from './chats.js';
+import { groupUnreadCount } from './groups.js';
 import { icon } from './icons.js';
 import { refreshPostComments } from './posts.js';
 import { renderView } from './router.js';
@@ -37,6 +37,13 @@ export function scheduleRealtimeRefresh(payload) {
   let relevant = false;
   if (table === 'messages') {
     const otherId = row.sender_id === ps.currentUser.id ? row.recipient_id : row.sender_id;
+    if (payload.eventType === 'UPDATE' && row.read_at && row.sender_id === ps.currentUser.id) { markRead(row.id); return; }
+    if (ps.currentView === 'messages' && payload.eventType === 'INSERT' && ps.activeChatUser === otherId && row.recipient_id === ps.currentUser.id) {
+      // The open chat gets the message straight away, with no reload.
+      appendMessage(row);
+      ps.supabase.from('messages').update({ read_at: new Date().toISOString() }).eq('id', row.id).is('read_at', null).then(() => refreshNotificationBadges());
+      return;
+    }
     if (ps.currentView === 'messages' && payload.eventType === 'INSERT') {
       if (ps.realtimeRefreshTimer) window.clearTimeout(ps.realtimeRefreshTimer);
       ps.realtimeRefreshTimer = window.setTimeout(() => {
@@ -183,7 +190,7 @@ function startGroupRealtime(userId) {
       timer = null;
       refreshNotificationBadges();
       if (!ps.currentUser || ps.currentView !== 'messages') return;
-      if (row?.group_id && ps.activeChatGroup === row.group_id) openGroup(row.group_id);
+      if (row?.group_id && ps.activeChatGroup === row.group_id) { if (row.sender_id !== ps.currentUser.id) appendMessage(row); }
       else if (!isTypingInView()) renderChats();
     }, 300);
   };
@@ -202,7 +209,7 @@ export function startRealtime(userId) {
   let channel = ps.supabase.channel(`personal-space-live-${userId}`);
   for (const table of tables) {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => {
-      if (payload.table === 'messages' && payload.eventType !== 'INSERT') return;
+      if (payload.table === 'messages' && payload.eventType === 'DELETE') return;
       handleRealtimeNotification(payload);
       scheduleRealtimeRefresh(payload);
     });

@@ -1,6 +1,6 @@
 // All clicks, typing and form submits are handled here, then passed to the right feature.
 import { handleAuth } from './auth.js';
-import { openChat, submitMessage } from './chats.js';
+import { clearReply, gotoMessage, leaveTypingChannel, notifyTyping, openChat, startReply, submitMessage } from './chats.js';
 import { addGroupMembers, createGroup, leaveGroup, openGroup, removeGroupMember, renameGroup, showNewGroupForm, toggleGroupPanel } from './groups.js';
 import { acceptFriend, refreshConnections, searchPeople, sendFriendRequest, switchPeopleTab } from './people.js';
 import { submitCollection, submitMedia } from './collections.js';
@@ -43,6 +43,7 @@ export function bindEvents() {
     const notificationPost = event.target.closest('[data-notification-post]');
     if (notificationPost) { setPostSeenAt(notificationPost.dataset.postCreated || new Date().toISOString()); $('#notification-panel').hidden = true; ps.notificationPanelOpen = false; ps.viewedProfileId = notificationPost.dataset.notificationPost; go('public-profile'); return; }
     if (ps.notificationPanelOpen && !event.target.closest('.notification-wrap')) { ps.notificationPanelOpen = false; $('#notification-panel').hidden = true; $('#notification-button')?.setAttribute('aria-expanded','false'); }
+    const viewImage = event.target.closest('[data-view-image]'); if (viewImage) { openImageViewer([viewImage.dataset.viewImage]); return; }
     const nav = event.target.closest('[data-view]');
     if (nav) { event.preventDefault(); go(nav.dataset.view, { tab: nav.dataset.tab }); return; }
     const profileTab = event.target.closest('[data-profile-tab]'); if (profileTab) { await switchProfileTab(profileTab.dataset.profileTab); return; }
@@ -58,11 +59,14 @@ export function bindEvents() {
     if (event.target.closest('#logout-button, [data-logout]')) { stopRealtime(); await ps.supabase.auth.signOut(); ps.currentUser = null; ps.currentProfile = null; showAuth(); return; }
     if (event.target.closest('[data-action="retry"]')) { renderView(); return; }
     if (event.target.closest('[data-load-new-posts]')) { await renderHome(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    if (event.target.closest('[data-chat-back]')) { dom.viewContainer.classList.remove('has-active-chat'); ps.activeChatUser = null; ps.activeChatGroup = null; ps.activeGroup = null; history.replaceState({ view:'messages' }, '', 'chats.html'); return; }
+    if (event.target.closest('[data-chat-back]')) { leaveTypingChannel(); clearReply(); dom.viewContainer.classList.remove('has-active-chat'); ps.activeChatUser = null; ps.activeChatGroup = null; ps.activeGroup = null; history.replaceState({ view:'messages' }, '', 'chats.html'); return; }
     if (event.target.closest('[data-toggle-emoji]')) { const picker = $('#message-emoji-picker'); if (picker) picker.hidden = !picker.hidden; return; }
     const insertEmoji = event.target.closest('[data-insert-emoji]'); if (insertEmoji) { const input = $('#message-form textarea[name=body]'); if (input && !input.disabled) { const start = input.selectionStart ?? input.value.length; const end = input.selectionEnd ?? input.value.length; input.value = input.value.slice(0,start) + insertEmoji.dataset.insertEmoji + input.value.slice(end); input.focus(); const pos = start + insertEmoji.dataset.insertEmoji.length; input.setSelectionRange(pos,pos); } const picker = $('#message-emoji-picker'); if (picker) picker.hidden = true; return; }
     const delPost = event.target.closest('[data-delete-post]'); if (delPost) { if (!confirm('Delete this post?')) return; const postId = delPost.dataset.deletePost; const media = await ps.supabase.from('post_media').select('storage_path').eq('post_id', postId); if (media.error) return toast(media.error.message); const paths = (media.data || []).map(x => x.storage_path); const removed = await ps.supabase.from('posts').delete().eq('id', postId).eq('user_id', ps.currentUser.id); if (removed.error) return toast(removed.error.message); if (paths.length) await ps.supabase.storage.from('user-media').remove(paths); toast('Post deleted.'); deletePostCard(postId); return; }
     const imageButton = event.target.closest('[data-post-image]'); if (imageButton) { openPostImage(imageButton); return; }
+    const replyBtn = event.target.closest('[data-reply-message]'); if (replyBtn) { startReply(replyBtn.dataset.replyMessage); return; }
+    if (event.target.closest('[data-cancel-reply]')) { clearReply(); return; }
+    const gotoBtn = event.target.closest('[data-goto-message]'); if (gotoBtn) { gotoMessage(gotoBtn.dataset.gotoMessage); return; }
     const chatImage = event.target.closest('[data-chat-image]'); if (chatImage) { openImageViewer([chatImage.dataset.chatImage]); return; }
     if (event.target.closest('[data-remove-message-image]')) { const input = $('#message-form input[name="image"]'); if (input) input.value = ''; if (ps.messagePreviewUrl) URL.revokeObjectURL(ps.messagePreviewUrl); ps.messagePreviewUrl = null; const preview = $('#message-image-preview'); if (preview) { preview.hidden = true; preview.innerHTML = ''; } return; }
     const likeButton = event.target.closest('[data-toggle-like]'); if (likeButton) { await togglePostLike(likeButton.dataset.toggleLike); return; }
@@ -126,6 +130,10 @@ export function bindEvents() {
   });
   let peopleTimer = null;
   document.addEventListener('input', event => {
+    if (event.target.matches('#message-form textarea[name=body]')) {
+      const box = event.target; box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 140) + 'px';
+      if (box.value.trim()) notifyTyping();
+    }
     if (event.target.matches('#people-search')) {
       const text = event.target.value;
       window.clearTimeout(peopleTimer);

@@ -1,5 +1,5 @@
 // Group chats: the list entries, opening a group, creating one and managing members.
-import { messageBubbles, renderChats, resetAttachment, setComposerEnabled } from './chats.js';
+import { ensureTypingChannel, messageBubbles, renderChats, resetAttachment, setComposerEnabled } from './chats.js';
 import { refreshNotificationBadges } from './realtime.js';
 import { dom, ps } from './state.js';
 import { $, $$, empty, esc, initials, profileLink, setBusy, toast } from './utils.js';
@@ -47,7 +47,7 @@ export async function groupUnreadCount() {
   return (msgs.data || []).filter(m => m.created_at > readAt[m.group_id]).length;
 }
 export function submitGroupMessage(groupId, body, media) {
-  return ps.supabase.from('group_messages').insert({ group_id: groupId, sender_id: ps.currentUser.id, body, ...media });
+  return ps.supabase.from('group_messages').insert({ group_id: groupId, sender_id: ps.currentUser.id, body, ...media }).select('*').single();
 }
 export async function openGroup(groupId) {
   if (ps.activeChatGroup !== groupId) resetAttachment();
@@ -76,7 +76,8 @@ export async function openGroup(groupId) {
   }
   ps.activeGroup = { id: groupId, name: chat.data.name, members: members.data || [] };
   const nameOf = id => ps.chatProfiles[id]?.display_name || 'Member';
-  $('#chat-peer-header').innerHTML = `<button type="button" class="chat-back-button" data-chat-back aria-label="Back to chats">‹</button><span class="group-title"><strong>${esc(chat.data.name)}</strong><small>${ps.activeGroup.members.length} people</small></span><button type="button" class="button subtle" data-group-info aria-expanded="false">Members</button>`;
+  $('#chat-peer-header').innerHTML = `<button type="button" class="chat-back-button" data-chat-back aria-label="Back to chats">‹</button><span class="group-title"><strong>${esc(chat.data.name)}</strong><small>${ps.activeGroup.members.length} people</small><span class="typing-line" id="typing-line"></span></span><button type="button" class="button subtle" data-group-info aria-expanded="false">Members</button>`;
+  ensureTypingChannel();
   const panel = $('#group-panel'); if (panel) { panel.hidden = true; panel.innerHTML = ''; }
   const html = await messageBubbles(msgs.data || [], { showNames: true, nameOf });
   if (ps.activeChatGroup !== groupId) return;
