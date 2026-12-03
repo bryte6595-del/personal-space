@@ -1,5 +1,6 @@
 // All clicks, typing and form submits are handled here, then passed to the right feature.
 import { handleAuth } from './auth.js';
+import { copyInvite, createInvite } from './invites.js';
 import { forgetPushDevice, togglePush } from './push.js';
 import { playSound, setSound, soundOn, unlockSound } from './sound.js';
 import { clearReply, gotoMessage, leaveTypingChannel, notifyTyping, openChat, startReply, submitMessage } from './chats.js';
@@ -67,6 +68,8 @@ export function bindEvents() {
     const delPost = event.target.closest('[data-delete-post]'); if (delPost) { if (!confirm('Delete this post?')) return; const postId = delPost.dataset.deletePost; const media = await ps.supabase.from('post_media').select('storage_path').eq('post_id', postId); if (media.error) return toast(media.error.message); const paths = (media.data || []).map(x => x.storage_path); const removed = await ps.supabase.from('posts').delete().eq('id', postId).eq('user_id', ps.currentUser.id); if (removed.error) return toast(removed.error.message); if (paths.length) await ps.supabase.storage.from('user-media').remove(paths); toast('Post deleted.'); deletePostCard(postId); return; }
     const imageButton = event.target.closest('[data-post-image]'); if (imageButton) { openPostImage(imageButton); return; }
     const soundBtn = event.target.closest('[data-toggle-sound]'); if (soundBtn) { const next = !soundOn(); setSound(next); soundBtn.setAttribute('aria-pressed', String(next)); soundBtn.textContent = next ? 'Sound on' : 'Sound off'; unlockSound(); if (next) playSound(); return; }
+    const inviteBtn = event.target.closest('[data-create-invite]'); if (inviteBtn) { await createInvite(inviteBtn); return; }
+    const copyBtn = event.target.closest('[data-copy-invite]'); if (copyBtn) { await copyInvite(copyBtn.dataset.copyInvite); return; }
     const pushBtn = event.target.closest('[data-push-toggle]'); if (pushBtn) { await togglePush(pushBtn); return; }
     const replyBtn = event.target.closest('[data-reply-message]'); if (replyBtn) { startReply(replyBtn.dataset.replyMessage); return; }
     if (event.target.closest('[data-cancel-reply]')) { clearReply(); return; }
