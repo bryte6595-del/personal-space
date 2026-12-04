@@ -27,6 +27,7 @@ export function updateIdentity() {
 // The page frame (login screen, sidebar, top bar, bottom bar) is built here once, so every page file stays tiny.
 // Desktop sidebar: four places, then Settings and Log out at the bottom. Phones get the bottom bar instead.
 const NAV = [['home', 'index.html', 'home', 'Home'], ['messages', 'chats.html', 'chat', 'Chats'], ['people', 'people.html', 'people', 'People'], ['profile', 'profile.html', 'user', 'Profile']];
+const GAMES_NAV = ['games', 'games.html', 'gamepad', 'Games'];
 export function sectionFor(view) { return view === 'public-profile' ? 'people' : view; }
 export function syncTabs() {
   const active = sectionFor(ps.currentView);
@@ -39,7 +40,7 @@ function linkMarkup(cls, [view, href, ic, label], active) {
 }
 // The Settings and Log out buttons shown at the top of the Profile page on phones.
 export function phoneAccountMarkup() {
-  return `<div class="phone-account"><a href="settings.html" class="hub-link" data-view="settings">${icon('gear')}<span>Settings</span>${icon('chevronRight', 'hub-arrow')}</a><button type="button" class="hub-link hub-logout" data-logout>${icon('out')}<span>Log out</span></button></div>`;
+  return `<div class="phone-account"><a href="games.html" class="hub-link" data-view="games">${icon('gamepad')}<span>Games</span>${icon('chevronRight', 'hub-arrow')}</a><a href="settings.html" class="hub-link" data-view="settings">${icon('gear')}<span>Settings</span>${icon('chevronRight', 'hub-arrow')}</a><button type="button" class="hub-link hub-logout" data-logout>${icon('out')}<span>Log out</span></button></div>`;
 }
 export function renderShell() {
   const active = sectionFor(ps.currentView);
@@ -78,7 +79,7 @@ export function renderShell() {
     <aside id="sidebar" class="sidebar">
       <div class="brand-row"><a class="brand" href="index.html" data-view="home"><span class="brand-mark">P</span><span class="brand-text"><strong>Personal Space</strong><em>your corner of the web</em></span></a><button id="collapse-sidebar" class="icon-button desktop-collapse" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">${icon('chevronLeft')}</button></div>
       <a class="side-profile${ps.currentView === 'profile' ? ' active' : ''}" href="profile.html" data-view="profile" aria-label="Your profile"><span class="avatar" id="side-avatar">?</span><span class="side-profile-text"><strong id="side-name">Your name</strong><span id="side-handle">@username</span></span></a>
-      <nav class="navigation" aria-label="Main navigation">${NAV.map(item => linkMarkup('nav-link', item, active)).join('')}</nav>
+      <nav class="navigation" aria-label="Main navigation">${NAV.map(item => linkMarkup('nav-link', item, active)).join('')}${linkMarkup('nav-link', GAMES_NAV, active)}</nav>
       <div class="side-foot">
         <a href="settings.html" class="nav-link${active === 'settings' ? ' active' : ''}" data-view="settings">${icon('gear')}<span class="nav-link-label">Settings</span></a>
         <button id="logout-button" class="nav-link logout-button" type="button">${icon('out')}<span class="nav-link-label">Log out</span></button>

@@ -9,6 +9,17 @@ export function unlockSound() {
     if (ctx && ctx.state === 'suspended') ctx.resume();
   } catch { /* sound is optional */ }
 }
+// One short beep for games (frequency in Hz, length in seconds).
+export function playTone(freq, seconds = 0.1, type = 'sine', volume = 0.06) {
+  if (!ctx || !soundOn()) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume();
+    const now = ctx.currentTime; const osc = ctx.createOscillator(); const gain = ctx.createGain();
+    osc.type = type; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+    osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + seconds + 0.02);
+  } catch { /* ignore */ }
+}
 export function playSound() {
   if (!ctx || !soundOn()) return;
   try {

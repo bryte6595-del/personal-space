@@ -1,7 +1,7 @@
 // Shared state.
 import { PEOPLE_TABS, PROFILE_TABS, tabFromLocation, viewFromLocation } from './routes.js';
 
-export const titles = { home:'Home', profile:'Profile', 'public-profile':'Profile', people:'People', messages:'Chats', settings:'Settings' };
+export const titles = { home:'Home', profile:'Profile', 'public-profile':'Profile', people:'People', messages:'Chats', settings:'Settings', games:'Games' };
 export const PAGE_SIZE = 10;
 // Shared state for the whole app. Every module imports `ps` (personal space) and reads or writes its fields.
 // `dom` looks elements up when asked, because the page shell is built by JavaScript after the page loads.

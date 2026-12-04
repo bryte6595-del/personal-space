@@ -1,5 +1,6 @@
 // Moves between sections (go) and draws the current one (renderView).
 import { renderChats } from './chats.js';
+import { renderGames, stopGame } from './games.js';
 import { renderPeople } from './people.js';
 import { renderHome } from './posts.js';
 import { loadProfile, renderProfile, renderPublicProfile } from './profile.js';
@@ -18,6 +19,7 @@ export async function go(view, options = {}) {
   if (nextView === 'public-profile' && ps.viewedProfileId) params.set('member', ps.viewedProfileId);
   if (nextView === 'messages' && options.chat) params.set('chat', options.chat);
   if (nextView === 'messages' && options.group) params.set('group', options.group);
+  if (nextView === 'games' && options.game) params.set('game', options.game);
   const tab = resolved.tab;
   const defaultTab = nextView === 'people' ? 'discover' : 'posts';
   if ((nextView === 'profile' || nextView === 'people') && tab && tab !== defaultTab) params.set('tab', tab);
@@ -42,6 +44,7 @@ export async function go(view, options = {}) {
 }
 export async function renderView() {
   document.title = `${titles[ps.currentView] || 'Home'} | Personal Space`;
+  stopGame();
   if (!ps.currentUser) return showAuth();
   const token = ++ps.renderToken;
   dom.viewContainer.classList.remove('messages-view', 'has-active-chat', 'home-view', 'profile-view');
@@ -50,7 +53,7 @@ export async function renderView() {
   try {
     if (!ps.currentProfile) await loadProfile();
     if (token !== ps.renderToken) return;
-    const pages = { home: renderHome, profile: renderProfile, 'public-profile': renderPublicProfile, people: renderPeople, messages: renderChats, settings: renderSettings };
+    const pages = { home: renderHome, profile: renderProfile, 'public-profile': renderPublicProfile, people: renderPeople, messages: renderChats, settings: renderSettings, games: renderGames };
     await (pages[ps.currentView] || renderHome)();
   } catch (error) {
     if (token === ps.renderToken) dom.viewContainer.innerHTML = pageHead('Something went wrong', 'We could not load this page.') + `<p class="error-text">${esc(errorText(error))}</p><button class="button" type="button" data-action="retry">Try again</button>`;

@@ -4,7 +4,7 @@ export const PROFILE_TABS = ['posts', 'photos', 'projects', 'movies', 'recommend
 export const PEOPLE_TABS = ['discover', 'friends', 'requests', 'blocked'];
 
 export const pageRoutes = {
-  home: 'index.html', profile: 'profile.html', 'public-profile': 'profile.html', people: 'people.html', messages: 'chats.html', settings: 'settings.html'
+  home: 'index.html', profile: 'profile.html', 'public-profile': 'profile.html', people: 'people.html', messages: 'chats.html', settings: 'settings.html', games: 'games.html'
 };
 
 // Older section names (and addresses from earlier versions) now live inside Profile or People.
@@ -23,7 +23,7 @@ export function viewFromLocation(titles) {
   const params = new URLSearchParams(location.search);
   if (path === 'profile.html' && params.has('member')) return 'public-profile';
   const map = {
-    'index.html': 'home', 'profile.html': 'profile', 'people.html': 'people', 'chats.html': 'messages', 'messages.html': 'messages', 'settings.html': 'settings',
+    'index.html': 'home', 'profile.html': 'profile', 'people.html': 'people', 'chats.html': 'messages', 'messages.html': 'messages', 'settings.html': 'settings', 'games.html': 'games',
     'posts.html': 'profile', 'media.html': 'profile', 'projects.html': 'profile', 'movies.html': 'profile', 'recommendations.html': 'profile', 'friends.html': 'people'
   };
   if (map[path]) return map[path];
