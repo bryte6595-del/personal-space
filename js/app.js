@@ -17,7 +17,7 @@ async function boot() {
   bindEvents();
   if (!isConfigured) {
     showAuth();
-    setAuthMessage('Supabase configuration is missing. Check js/config.js.', true);
+    setAuthMessage('The site is not connected to its database right now.', true);
     return;
   }
   ps.supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });

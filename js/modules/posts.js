@@ -30,7 +30,7 @@ async function commentContext(comments, knownProfiles = []) {
   }
   return { profileById, likesById };
 }
-// Reloads only one post's comments. The rest of the page (and what you are typing) stays exactly as it is.
+// Reloads one post's comments only, leaving the rest of the page and any typed text untouched.
 export async function refreshPostComments(postId) {
   const card = $(`[data-post-card="${postId}"]`);
   const list = card && $('.comment-list', card);

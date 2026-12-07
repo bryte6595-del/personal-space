@@ -61,7 +61,7 @@ export function setComposerEnabled(enabled) {
   form.querySelector('[data-toggle-emoji]').disabled = !enabled;
   form.querySelector('button[type=submit]').disabled = !enabled;
 }
-// Clears a picked-but-unsent image when you move to another chat.
+// Clears a picked-but-unsent image when switching chats.
 export function resetAttachment() {
   clearReply();
   const oldInput = $('#message-form input[name="image"]'); if (oldInput) oldInput.value = '';
@@ -204,7 +204,7 @@ export async function openChat(userId) {
   ensureTypingChannel();
   const { data, error } = await ps.supabase.from('messages').select('*').or(`and(sender_id.eq.${ps.currentUser.id},recipient_id.eq.${userId}),and(sender_id.eq.${userId},recipient_id.eq.${ps.currentUser.id})`).order('created_at', { ascending: true });
   if (error) { box.innerHTML = `<p class="error-text">${esc(error.message)}</p>`; return; }
-  if (ps.activeChatUser !== userId) return;   // you opened another chat while this one was loading
+  if (ps.activeChatUser !== userId) return;   // another chat was opened while this one loaded
   const html = await messageBubbles(data || []);
   box.innerHTML = html || empty('No messages yet. Start the conversation.');
   box.dataset.pinned = '1';

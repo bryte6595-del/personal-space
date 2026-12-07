@@ -71,7 +71,7 @@ export function setAccent(accent) {
   saveToAccount(mode, accent);
 }
 export function toggleMode() { setMode(document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark'); }
-// Called after the profile loads: a saved account choice follows you to a new device. Only done once per sign-in.
+// Called after the profile loads: a saved account choice carries over to a new device. Applied once per sign-in.
 export function adoptProfilePrefs(profile) {
   const userId = profile?.id;
   if (!userId || adoptedFor === userId) return;

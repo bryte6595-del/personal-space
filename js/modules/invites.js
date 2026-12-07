@@ -1,4 +1,4 @@
-// "Invite a friend" card in Settings (only for members who were given the button).
+// "Invite a friend" card in Settings (shown to members allowed to invite).
 import { ps } from './state.js';
 import { $, esc, toast } from './utils.js';
 
@@ -17,7 +17,7 @@ export async function loadInvites() {
   const list = $('#invite-list');
   if (!list) return;
   const { data, error } = await ps.supabase.rpc('my_invites');
-  if (error) { list.innerHTML = `<p class="muted">Could not load your invites. Has SQL script 10 been run?</p>`; return; }
+  if (error) { list.innerHTML = `<p class="muted">Could not load your invites right now.</p>`; return; }
   list.innerHTML = (data || []).length ? `<ul class="plain-points">${data.map(r => `<li><strong>${esc(r.code)}</strong>${r.note ? ` · ${esc(r.note)}` : ''} <span class="muted">· ${statusOf(r)}</span>${r.uses < r.max_uses && (!r.expires_at || new Date(r.expires_at) > new Date()) ? ` <button class="button subtle" type="button" data-copy-invite="${esc(r.code)}">Copy message</button>` : ''}</li>`).join('')}</ul>` : '';
 }
 async function copyText(text) {

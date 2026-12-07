@@ -1,10 +1,11 @@
-// Push notifications: lets this phone/computer get alerts even when the site is closed.
-import { VAPID_PUBLIC_KEY } from './push-config.js';
+// Push notifications: alerts on this device while the site is closed.
 import { ps } from './state.js';
 import { $, toast } from './utils.js';
+// Public key for push notifications (the private half is kept only on the server).
+const VAPID_PUBLIC_KEY = 'BKUq12HJ-z4vxXjKmC9KuOsB2I0NHGH_9lZKWCm_bOPVkL_8Nnm3DR_T16mxJnjNAvGwykCvytMqAWiM_m1MsTk';
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const keyBytes = text => { const pad = '='.repeat((4 - text.length % 4) % 4); const raw = atob((text + pad).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
-// "ready" can wait forever if the background helper is not running, so never wait more than a few seconds.
+// "ready" can wait forever if the service worker is not running, so give up after a few seconds.
 async function registration() { return Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) => setTimeout(() => reject(new Error('The site helper is not ready yet. Reload the page and try again.')), 4000))]); }
 export async function currentSubscription() { try { const reg = await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch { return null; } }
 export async function enablePush() {
@@ -15,7 +16,7 @@ export async function enablePush() {
   const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC_KEY) });
   const json = sub.toJSON();
   const { error } = await ps.supabase.rpc('save_push_subscription', { p_endpoint: json.endpoint, p_p256dh: json.keys?.p256dh, p_auth: json.keys?.auth, p_agent: navigator.userAgent.slice(0, 200) });
-  if (error) { await sub.unsubscribe().catch(() => {}); throw new Error('Could not save this device. Has the push SQL script (09) been run? ' + error.message); }
+  if (error) { await sub.unsubscribe().catch(() => {}); throw new Error('Could not turn on alerts for this device. Please try again later.'); }
 }
 export async function disablePush() {
   const sub = await currentSubscription();
@@ -24,7 +25,7 @@ export async function disablePush() {
   await ps.supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
   await sub.unsubscribe().catch(() => {});
 }
-// Used when logging out so the next person on this device does not get your alerts.
+// Removes this device's alert subscription on log out, so the next person on the device is not notified.
 export async function forgetPushDevice() { if (!pushSupported()) return; try { await disablePush(); } catch { /* best effort */ } }
 export async function renderPushStatus() {
   const box = $('#push-box');

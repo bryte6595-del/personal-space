@@ -4,7 +4,7 @@ import { refreshNotificationBadges } from './realtime.js';
 import { dom, ps } from './state.js';
 import { $, $$, empty, esc, initials, profileLink, setBusy, toast } from './utils.js';
 
-// Finds my groups. If the group tables do not exist yet (script 05 not run), groups are simply switched off.
+// Finds my groups. If the group tables are unavailable, groups are simply switched off.
 export async function loadGroups() {
   const mine = await ps.supabase.from('group_members').select('group_id,user_id,role,last_read_at').order('joined_at', { ascending: true });
   if (mine.error) return { available: false, items: [] };
@@ -66,7 +66,7 @@ export async function openGroup(groupId) {
     ps.supabase.from('group_members').select('user_id,role,last_read_at').eq('group_id', groupId),
     ps.supabase.from('group_messages').select('*').eq('group_id', groupId).order('created_at', { ascending: true })
   ]);
-  if (ps.activeChatGroup !== groupId) return;   // you opened something else while this was loading
+  if (ps.activeChatGroup !== groupId) return;   // something else was opened while this loaded
   if (chat.error || members.error || msgs.error) { box.innerHTML = `<p class="error-text">${esc((chat.error || members.error || msgs.error).message)}</p>`; return; }
   if (!chat.data) { box.innerHTML = empty('This group is no longer available.'); setComposerEnabled(false); return; }
   const need = (members.data || []).map(m => m.user_id).filter(id => !ps.chatProfiles[id]);

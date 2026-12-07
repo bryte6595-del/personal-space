@@ -5,7 +5,7 @@ import { dom, ps } from './state.js';
 import { $, esc, pageHead, toast } from './utils.js';
 
 const SNAKE_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g fill="var(--accent)"><rect x="20" y="50" width="10" height="10" rx="3"/><rect x="30" y="50" width="10" height="10" rx="3"/><rect x="40" y="50" width="10" height="10" rx="3"/><rect x="50" y="50" width="10" height="10" rx="3"/><rect x="50" y="40" width="10" height="10" rx="3"/><rect x="50" y="30" width="10" height="10" rx="3"/><rect x="60" y="30" width="10" height="10" rx="3" fill="var(--accent-strong)"/></g><circle cx="92" cy="30" r="5" fill="#5f7f5a"/></svg>';
-// Add new games here: id (matches the database), title, a one-line blurb, a thumbnail, and how to start it.
+// Games list: id (matches the database), title, blurb, thumbnail and the function that starts it.
 export const GAMES = [
   { id: 'snake', title: 'Snake', blurb: 'Eat, grow, and do not crash.', thumb: SNAKE_THUMB, higher: true, unit: 'points', mount: mountSnake, controls: 'dpad' }
 ];
@@ -26,7 +26,7 @@ export async function renderGames() {
   if (game) return renderPlay(game);
   const { bests, error } = await loadBests();
   dom.viewContainer.innerHTML = pageHead('Games', 'Beat your best score and your friends’ scores.') +
-    (error ? '<p class="muted">Scores are not set up yet. Run SQL script 11 in Supabase to turn them on. You can still play.</p>' : '') +
+    (error ? '<p class="muted">Scores are unavailable right now. You can still play.</p>' : '') +
     `<div class="games-grid">${GAMES.map(g => `<button type="button" class="game-card" data-open-game="${g.id}">${g.thumb}<b>${esc(g.title)}</b><small>${esc(g.blurb)}</small><small class="game-best">Best: ${esc(scoreText(g, bests[g.id]))}</small></button>`).join('')}</div>
     <p class="muted games-more">More games are on the way.</p>`;
 }

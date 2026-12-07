@@ -52,7 +52,6 @@ export function mountSnake(board, api) {
       acc -= tickMs(game.score);
       const result = step(game);
       drew = true;
-      canvas.dataset.dir = game.dir; canvas.dataset.score = String(game.score);
       if (result.type === 'eat') { api.setScore(game.score); playTone(660, 0.07, 'square', 0.05); }
       if (!game.alive) { state = 'over'; playTone(150, 0.35, 'sawtooth', 0.07); draw(); api.gameOver(game.score, game.won); return; }
     }

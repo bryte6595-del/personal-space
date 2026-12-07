@@ -1,5 +1,5 @@
 // A short, soft "pop" for new messages and notifications (made in the browser, no sound file needed).
-// Browsers only allow sound after you have tapped the page once, so it switches on after your first tap.
+// Browsers only allow sound after the first tap on the page, so audio starts after that.
 let ctx = null;
 export function soundOn() { try { return localStorage.getItem('ps_sound') !== 'off'; } catch { return true; } }
 export function setSound(on) { try { localStorage.setItem('ps_sound', on ? 'on' : 'off'); } catch { /* ignore */ } }

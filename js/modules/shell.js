@@ -50,8 +50,8 @@ export function renderShell() {
       <p class="eyebrow">your corner of the web</p>
       <h1>Personal Space</h1>
       <div id="setup-notice" class="notice" hidden>
-        <strong>Backend setup required</strong>
-        <p>This project is ready for Supabase, but it is not connected yet. Add your project URL and public anon key in <code>js/config.js</code>, then run the database script in <code>supabase/schema.sql</code>.</p>
+        <strong>Not connected</strong>
+        <p>The site cannot reach its database right now. Please try again later.</p>
       </div>
       <div class="auth-tabs" role="tablist" aria-label="Account access">
         <button class="auth-tab active" data-auth-tab="login" type="button">Log in</button>

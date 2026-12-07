@@ -1,6 +1,5 @@
-/* Personal Space v5 — the "Paper" look.
-   Warm paper, a serif for names and headings, a rust accent you can change in Settings.
-   Colours live in the variables just below; change them there and the whole site follows. */
+/* Personal Space styles: warm paper tones, serif headings and a choice of accent colours.
+   Colours are defined as variables at the top; the rest of the file uses them. */
 :root{
   --serif:Georgia,"Iowan Old Style","Palatino Linotype",Palatino,"Times New Roman",serif;
   --sans:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -348,7 +347,7 @@ label small{font-weight:400}
 .post-image-open{font:inherit;color:inherit}
 .entry-card strong,.entry-card .post-meta{display:block}.entry-card p{margin:.3em 0}
 
-/* v6: the chosen colour shows up in more places */
+/* Accent colour used in more places */
 .viewable{cursor:zoom-in}
 .nav-link.active,.side-profile.active{background:var(--accent-soft)}
 .nav-link:hover,.side-profile:hover{background:var(--soft)}
@@ -369,7 +368,7 @@ label small{font-weight:400}
 .search-bar:focus-within,.stat:hover{border-color:var(--accent)}
 .plain-points{margin:0;padding-left:18px;display:grid;gap:6px}
 
-/* ===== WhatsApp-style chat (round B) ===== */
+/* ===== Chat bubbles, replies and composer ===== */
 .chat-messages{gap:2px;padding:14px 16px;background-color:color-mix(in srgb,var(--accent) 6%,var(--bg));background-image:radial-gradient(color-mix(in srgb,var(--accent) 14%,transparent) 1px,transparent 1.5px);background-size:22px 22px}
 .chat-bubble-row{position:relative;align-items:flex-end;gap:4px}
 .chat-bubble-row.sent{flex-direction:row-reverse}
@@ -402,7 +401,7 @@ label small{font-weight:400}
 .is-typing .typing-line{display:block}.is-typing .chat-peer-presence,.is-typing .group-title small{display:none}
 .chat-bubble-row.sent{justify-content:flex-start}
 
-/* ===== round C: fixes + notifications ===== */
+/* ===== Profile layering, chat images, settings rows ===== */
 .profile-top{position:relative;z-index:2}
 .chat-image-open img{min-height:90px;background:var(--soft)}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0}

@@ -1,8 +1,8 @@
-// Lets the site be installed on a phone and makes it open fast.
-// Site files are shown from the saved copy straight away and refreshed quietly in the background,
-// so a new version appears the next time you open the site. The Supabase library (esm.sh) is saved too.
-// Your data (posts, chats, pictures from the database) is never saved here.
-const CACHE = 'personal-space-v8';
+// Service worker: lets the site be installed and open quickly.
+// Site files are served from the saved copy and refreshed in the background, so a new version
+// appears on the next visit. The Supabase library (esm.sh) is saved too.
+// Data from the database (posts, chats, pictures) is never saved here.
+const CACHE = 'personal-space-v9';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -29,7 +29,7 @@ self.addEventListener('push', event => {
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // If the site is open and in front, the in-app pop-up and sound already tell you.
+    // If the site is open and in front, the in-app pop-up and sound are used instead.
     if (windows.some(w => w.visibilityState === 'visible')) return;
     await self.registration.showNotification(data.title || 'Personal Space', {
       body: data.body || '',

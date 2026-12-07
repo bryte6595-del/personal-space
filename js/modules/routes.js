@@ -23,17 +23,15 @@ export function viewFromLocation(titles) {
   const params = new URLSearchParams(location.search);
   if (path === 'profile.html' && params.has('member')) return 'public-profile';
   const map = {
-    'index.html': 'home', 'profile.html': 'profile', 'people.html': 'people', 'chats.html': 'messages', 'messages.html': 'messages', 'settings.html': 'settings', 'games.html': 'games',
-    'posts.html': 'profile', 'media.html': 'profile', 'projects.html': 'profile', 'movies.html': 'profile', 'recommendations.html': 'profile', 'friends.html': 'people'
+    'index.html': 'home', 'profile.html': 'profile', 'people.html': 'people', 'chats.html': 'messages', 'settings.html': 'settings', 'games.html': 'games'
   };
   if (map[path]) return map[path];
   const legacyHash = location.hash.slice(1);
   return resolveView(legacyHash).view in titles ? resolveView(legacyHash).view : 'home';
 }
-// Which tab the address asks for (older page files choose a tab by their name).
+// Which tab the address asks for (?tab=...).
 export function tabFromLocation() {
   const path = location.pathname.split('/').pop() || 'index.html';
   const asked = new URLSearchParams(location.search).get('tab') || '';
-  const byFile = { 'posts.html': 'posts', 'media.html': 'photos', 'projects.html': 'projects', 'movies.html': 'movies', 'recommendations.html': 'recommendations', 'friends.html': 'friends' };
-  return asked || byFile[path] || '';
+  return asked;
 }

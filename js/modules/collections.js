@@ -11,7 +11,7 @@ export const collectionConfig = {
 };
 const addButton = (formId, label) => `<div class="tab-actions"><button class="button" type="button" data-toggle-form="${formId}">${icon('plus')}<span>${esc(label)}</span></button></div>`;
 
-// Photos: only images. (Videos and audio were removed; any you uploaded before are kept but not shown.)
+// Photos tab: shows images only.
 export async function photosMarkup() {
   const { data: items, error } = await ps.supabase.from('media_items').select('*').eq('user_id', ps.currentUser.id).eq('media_type', 'image').order('created_at', { ascending: false });
   if (error) throw error;

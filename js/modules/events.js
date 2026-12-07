@@ -141,7 +141,7 @@ export function bindEvents() {
   });
   let peopleTimer = null;
   ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, unlockSound, { passive: true }));
-  // When a picture finishes loading inside a chat, stay at the bottom (unless you scrolled up on purpose).
+  // When a picture finishes loading inside a chat, stay at the bottom (unless the reader scrolled up).
   document.addEventListener('load', event => {
     const box = event.target?.closest?.('#chat-messages');
     if (box && event.target.tagName === 'IMG' && box.dataset.pinned !== '0') box.scrollTop = box.scrollHeight;
