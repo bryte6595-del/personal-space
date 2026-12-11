@@ -2,7 +2,7 @@
 // Site files are served from the saved copy and refreshed in the background, so a new version
 // appears on the next visit. The Supabase library (esm.sh) is saved too.
 // Data from the database (posts, chats, pictures) is never saved here.
-const CACHE = 'personal-space-v9';
+const CACHE = 'personal-space-v10';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -34,11 +34,17 @@ self.addEventListener('push', event => {
     await self.registration.showNotification(data.title || 'Personal Space', {
       body: data.body || '',
       icon: 'assets/icon-192.png',
-      badge: 'assets/icon-192.png',
+      badge: 'assets/badge-96.png',
+      vibrate: [200, 100, 200],
       tag: data.tag || undefined,
       renotify: Boolean(data.tag),
       data: { url: data.url || './' }
     });
+    // Show the number of waiting notifications on the app icon where the phone supports it.
+    try {
+      const waiting = self.registration.getNotifications ? await self.registration.getNotifications() : [];
+      if (self.navigator && self.navigator.setAppBadge) await self.navigator.setAppBadge(Math.max(1, waiting.length));
+    } catch { /* badges are optional */ }
   })());
 });
 self.addEventListener('notificationclick', event => {

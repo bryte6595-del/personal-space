@@ -44,5 +44,13 @@ async function boot() {
 // Install-on-phone: remember the browser's install offer so Settings can show an Install button.
 window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); ps.installPrompt = event; showInstallButton(); });
 window.addEventListener('appinstalled', () => { ps.installPrompt = null; showInstallButton(); });
+// When the site is opened, clear the icon count and any waiting alerts.
+function clearAlerts() {
+  if (document.visibilityState !== 'visible' || !('serviceWorker' in navigator)) return;
+  try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch { /* optional */ }
+  navigator.serviceWorker.getRegistration().then(reg => reg && reg.getNotifications && reg.getNotifications().then(list => list.forEach(n => n.close()))).catch(() => {});
+}
+document.addEventListener('visibilitychange', clearAlerts);
+window.addEventListener('load', clearAlerts);
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 boot().catch(error => { showAuth(); setAuthMessage(errorText(error), true); });

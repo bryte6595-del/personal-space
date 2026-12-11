@@ -70,6 +70,8 @@ export function bindEvents() {
     const imageButton = event.target.closest('[data-post-image]'); if (imageButton) { openPostImage(imageButton); return; }
     const soundBtn = event.target.closest('[data-toggle-sound]'); if (soundBtn) { const next = !soundOn(); setSound(next); soundBtn.setAttribute('aria-pressed', String(next)); soundBtn.textContent = next ? 'Sound on' : 'Sound off'; unlockSound(); if (next) playSound(); return; }
     const openGame = event.target.closest('[data-open-game]'); if (openGame) { await go('games', { game: openGame.dataset.openGame }); return; }
+    const openBoard = event.target.closest('[data-open-board]'); if (openBoard) { await go('games', { game: openBoard.dataset.openBoard, board: true }); return; }
+    const playChallengeBtn = event.target.closest('[data-play-challenge]'); if (playChallengeBtn) { await go('games', { game: playChallengeBtn.dataset.playChallenge, beat: Number(playChallengeBtn.dataset.beat), from: playChallengeBtn.dataset.from }); return; }
     if (event.target.closest('[data-games-back]')) { await go('games'); return; }
     const challengeBtn = event.target.closest('[data-challenge-user]'); if (challengeBtn) { await sendChallenge(challengeBtn); return; }
     const inviteBtn = event.target.closest('[data-create-invite]'); if (inviteBtn) { await createInvite(inviteBtn); return; }

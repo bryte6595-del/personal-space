@@ -19,7 +19,11 @@ export async function go(view, options = {}) {
   if (nextView === 'public-profile' && ps.viewedProfileId) params.set('member', ps.viewedProfileId);
   if (nextView === 'messages' && options.chat) params.set('chat', options.chat);
   if (nextView === 'messages' && options.group) params.set('group', options.group);
-  if (nextView === 'games' && options.game) params.set('game', options.game);
+  if (nextView === 'games' && options.game) {
+    params.set('game', options.game);
+    if (options.board) params.set('board', '1');
+    if (options.beat) { params.set('beat', String(options.beat)); if (options.from) params.set('from', options.from); }
+  }
   const tab = resolved.tab;
   const defaultTab = nextView === 'people' ? 'discover' : 'posts';
   if ((nextView === 'profile' || nextView === 'people') && tab && tab !== defaultTab) params.set('tab', tab);

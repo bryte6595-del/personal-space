@@ -1,6 +1,7 @@
 // Private chat between friends. Group chats live in groups.js and share this page.
 import { loadGroups, groupItemMarkup, openGroup, submitGroupMessage } from './groups.js';
 import { refreshNotificationBadges, updatePresenceDots } from './realtime.js';
+import { challengeCardMarkup } from './games.js';
 import { icon } from './icons.js';
 import { dom, ps } from './state.js';
 import { $, $$, blockedMessage, dayKey, dayLabel, empty, esc, initials, prepareImage, profileLink, safeHttpUrl, toast } from './utils.js';
@@ -101,7 +102,7 @@ export async function messageBubbles(messages, { showNames = false, nameOf = () 
       const text = original ? (original.body || (original.media_path ? 'Photo' : '')) : (domText ?? '');
       quote = `<button type="button" class="chat-quote" data-goto-message="${m.reply_to}"><strong>${senderId ? (senderId === ps.currentUser.id ? 'You' : esc(ps.chatProfiles[senderId]?.display_name || nameOf(senderId) || 'Member')) : 'Earlier message'}</strong><span>${esc(String(text).slice(0, 90))}</span></button>`;
     }
-    return `${chip}<div class="chat-bubble-row ${mine ? 'sent' : 'received'} ${newGroup ? 'tail' : 'cont'}" data-message="${m.id}" data-sender="${m.sender_id}" data-day="${day}" data-ts="${ts}"><div class="chat-bubble">${who}${quote}${m.body ? `<div class="chat-text">${esc(m.body)}</div>` : ''}${imageMarkup}<span class="chat-meta"><time>${clockTime(m.created_at)}</time>${mine ? ticksMarkup(m) : ''}</span></div><button type="button" class="bubble-reply" data-reply-message="${m.id}" aria-label="Reply to this message" title="Reply">${icon('reply')}</button></div>`;
+    return `${chip}<div class="chat-bubble-row ${mine ? 'sent' : 'received'} ${newGroup ? 'tail' : 'cont'}" data-message="${m.id}" data-sender="${m.sender_id}" data-day="${day}" data-ts="${ts}"><div class="chat-bubble">${who}${quote}${m.body ? (challengeCardMarkup(m.body, mine, m.sender_id) || `<div class="chat-text">${esc(m.body)}</div>`) : ''}${imageMarkup}<span class="chat-meta"><time>${clockTime(m.created_at)}</time>${mine ? ticksMarkup(m) : ''}</span></div><button type="button" class="bubble-reply" data-reply-message="${m.id}" aria-label="Reply to this message" title="Reply">${icon('reply')}</button></div>`;
   }));
   return rows.join('');
 }
@@ -124,7 +125,7 @@ export function startReply(messageId) {
   if (!bubble) return;
   const sender = bubble.dataset.sender;
   const name = sender === ps.currentUser.id ? 'You' : (ps.chatProfiles[sender]?.display_name || 'Member');
-  const text = bubble.querySelector('.chat-text')?.textContent || 'Photo';
+  const text = bubble.querySelector('.chat-text')?.textContent || bubble.querySelector('.challenge-card strong')?.textContent || 'Photo';
   ps.replyTo = { id: messageId, name, text };
   const strip = $('#reply-strip');
   if (strip) { $('#reply-strip-text').innerHTML = `<strong>${esc(name)}</strong><span>${esc(text.slice(0, 120))}</span>`; strip.hidden = false; }
