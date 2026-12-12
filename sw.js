@@ -2,7 +2,7 @@
 // Site files are served from the saved copy and refreshed in the background, so a new version
 // appears on the next visit. The Supabase library (esm.sh) is saved too.
 // Data from the database (posts, chats, pictures) is never saved here.
-const CACHE = 'personal-space-v11';
+const CACHE = 'personal-space-v12';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

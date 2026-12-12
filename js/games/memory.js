@@ -30,17 +30,29 @@ export function closeOpen(game) { game.open = []; }
 export function mountMemory(board, api) {
   board.insertAdjacentHTML('afterbegin', '<div class="memory-grid" id="memory-grid"></div>');
   const grid = board.querySelector('#memory-grid');
-  let game = createMemory(), state = 'ready', timer = 0;
+  let game = createMemory(), state = 'ready', timer = 0, overTimer = 0;
+  const clears = new Map();
 
-  function render() {
-    grid.innerHTML = game.cards.map((symbol, i) => {
-      const shown = game.open.includes(i) || game.matched.has(i);
-      return `<button type="button" class="memory-card${shown ? ' shown' : ''}${game.matched.has(i) ? ' matched' : ''}" data-card="${i}" aria-label="${shown ? symbol : 'Hidden card'}">${shown ? symbol : ''}</button>`;
-    }).join('');
+  // Cards are built once so that turning them over can be animated.
+  function build() {
+    grid.innerHTML = game.cards.map((_, i) => `<button type="button" class="memory-card" data-card="${i}" aria-label="Hidden card"><span class="memory-inner"><span class="memory-face memory-back"></span><span class="memory-face memory-front"></span></span></button>`).join('');
+  }
+  function sync() {
+    grid.querySelectorAll('.memory-card').forEach((button, i) => {
+      const matched = game.matched.has(i), shown = matched || game.open.includes(i);
+      const front = button.querySelector('.memory-front');
+      clearTimeout(clears.get(i));
+      if (shown) front.textContent = game.cards[i];
+      else clears.set(i, setTimeout(() => { front.textContent = ''; }, 400));
+      button.classList.toggle('shown', shown);
+      if (matched && !button.classList.contains('matched')) { button.classList.add('matched'); button.classList.add('bounce'); }
+      if (!matched) button.classList.remove('matched', 'bounce');
+      button.setAttribute('aria-label', shown ? game.cards[i] : 'Hidden card');
+    });
   }
   function start() {
-    clearTimeout(timer); game = createMemory(); state = 'playing';
-    api.setScore(0); api.hideOverlay(); render();
+    clearTimeout(timer); clearTimeout(overTimer); game = createMemory(); state = 'playing';
+    api.setScore(0); api.hideOverlay(); build(); sync();
   }
   function onClick(event) {
     const button = event.target.closest('[data-card]');
@@ -48,14 +60,14 @@ export function mountMemory(board, api) {
     const result = flip(game, Number(button.dataset.card));
     if (result === 'ignore') return;
     playTone(result === 'match' || result === 'done' ? 700 : 420, 0.05, 'square', 0.04);
-    api.setScore(game.moves); render();
-    if (result === 'miss') timer = setTimeout(() => { closeOpen(game); render(); }, 750);
-    if (result === 'done') { state = 'over'; setTimeout(() => api.gameOver(game.moves, true, 'All pairs found!'), 500); }
+    api.setScore(game.moves); sync();
+    if (result === 'miss') timer = setTimeout(() => { closeOpen(game); sync(); }, 800);
+    if (result === 'done') { state = 'over'; overTimer = setTimeout(() => api.gameOver(game.moves, true, 'All pairs found!'), 700); }
   }
   function pause() { if (state !== 'playing') return; state = 'paused'; api.showOverlay({ title: 'Paused', text: '', buttons: [{ label: 'Resume', action: resume, primary: true }] }); }
   function resume() { if (state !== 'paused') return; api.hideOverlay(); state = 'playing'; }
   grid.addEventListener('click', onClick);
-  render();
+  build();
   api.showOverlay({ title: 'Memory Match', text: 'Flip two cards at a time and find all 8 pairs. Fewer moves is a better score.', buttons: [{ label: 'Start', action: start, primary: true }] });
-  return { destroy() { clearTimeout(timer); }, restart: start, turn() {}, pause, resume, get state() { return state; } };
+  return { destroy() { clearTimeout(timer); clearTimeout(overTimer); clears.forEach(t => clearTimeout(t)); }, restart: start, turn() {}, pause, resume, get state() { return state; } };
 }

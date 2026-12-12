@@ -20,16 +20,17 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-// Calls onDir('up' | 'down' | 'left' | 'right') for each swipe on the element.
+// Calls onDir('up' | 'down' | 'left' | 'right') once per swipe: after it fires, the finger has to lift before the next swipe counts.
 export function onSwipe(el, onDir, min = 24) {
-  let x0 = 0, y0 = 0;
-  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  let x0 = 0, y0 = 0, fired = false;
+  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; fired = false; }, { passive: true });
   el.addEventListener('touchmove', e => {
     e.preventDefault();
+    if (fired) return;
     const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < min) return;
+    fired = true;
     onDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
-    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
   }, { passive: false });
 }
 
@@ -45,3 +46,7 @@ export function onKeys(el, handler) {
   document.addEventListener('keydown', listener);
   return () => document.removeEventListener('keydown', listener);
 }
+
+// Easing helpers for the animations.
+export const easeOut = t => 1 - (1 - t) * (1 - t);
+export const lerp = (a, b, t) => a + (b - a) * t;

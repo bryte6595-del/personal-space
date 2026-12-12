@@ -83,7 +83,7 @@ export function mountSnake(board, api) {
   const onTouchMove = e => {
     e.preventDefault();
     const t = e.touches[0]; const dx = t.clientX - touchX, dy = t.clientY - touchY;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
     dirTurn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
     touchX = t.clientX; touchY = t.clientY;
   };
