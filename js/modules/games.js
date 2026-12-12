@@ -1,13 +1,25 @@
 // The Games page: game list, leaderboards, the play screen and friend challenges.
+import { mount2048 } from '../games/g2048.js';
+import { mountLanes } from '../games/lanes.js';
+import { mountMemory } from '../games/memory.js';
 import { mountSnake } from '../games/snake.js';
+import { mountSokoban } from '../games/sokoban.js';
 import { icon } from './icons.js';
 import { dom, ps } from './state.js';
 import { $, avatarMarkup, esc, pageHead, toast } from './utils.js';
 
 const SNAKE_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g fill="var(--accent)"><rect x="20" y="50" width="10" height="10" rx="3"/><rect x="30" y="50" width="10" height="10" rx="3"/><rect x="40" y="50" width="10" height="10" rx="3"/><rect x="50" y="50" width="10" height="10" rx="3"/><rect x="50" y="40" width="10" height="10" rx="3"/><rect x="50" y="30" width="10" height="10" rx="3"/><rect x="60" y="30" width="10" height="10" rx="3" fill="var(--accent-strong)"/></g><circle cx="92" cy="30" r="5" fill="#5f7f5a"/></svg>';
+const MEMORY_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g stroke="var(--accent-strong)" stroke-width="2"><rect x="22" y="14" width="34" height="30" rx="6" fill="var(--accent)"/><rect x="64" y="14" width="34" height="30" rx="6" fill="var(--paper)"/><rect x="22" y="50" width="34" height="30" rx="6" fill="var(--paper)"/><rect x="64" y="50" width="34" height="30" rx="6" fill="var(--accent)"/></g><text x="81" y="36" font-size="18" text-anchor="middle">\u2B50</text><text x="39" y="72" font-size="18" text-anchor="middle">\u2B50</text></svg>';
+const G2048_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g font-family="Georgia,serif" font-weight="700" font-size="16" text-anchor="middle"><rect x="24" y="12" width="34" height="32" rx="6" fill="#ecd9b4"/><text x="41" y="34" fill="#6b5a43">4</text><rect x="62" y="12" width="34" height="32" rx="6" fill="#e5935c"/><text x="79" y="34" fill="#fff">16</text><rect x="24" y="48" width="34" height="32" rx="6" fill="#efe4cf"/><text x="41" y="70" fill="#6b5a43">2</text><rect x="62" y="48" width="34" height="32" rx="6" fill="#d9b44a"/><text x="79" y="70" fill="#fff">128</text></g></svg>';
+const SOKOBAN_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g fill="var(--muted)"><rect x="18" y="14" width="84" height="8" rx="3"/><rect x="18" y="70" width="84" height="8" rx="3"/></g><rect x="38" y="36" width="24" height="24" rx="5" fill="var(--accent)"/><circle cx="82" cy="48" r="5" fill="#5f7f5a"/><circle cx="24" cy="48" r="9" fill="var(--accent-strong)"/></svg>';
+const LANES_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g stroke="var(--line-strong)" stroke-width="2" stroke-dasharray="6 5"><line x1="43" y1="6" x2="43" y2="86"/><line x1="77" y1="6" x2="77" y2="86"/></g><rect x="14" y="14" width="22" height="18" rx="5" fill="var(--accent-strong)"/><rect x="84" y="30" width="22" height="18" rx="5" fill="var(--accent-strong)"/><rect x="49" y="58" width="22" height="22" rx="6" fill="var(--accent)"/></svg>';
 // Games list: id (matches the database), title, blurb, thumbnail and the function that starts it.
 export const GAMES = [
-  { id: 'snake', title: 'Snake', blurb: 'Eat, grow, and do not crash.', thumb: SNAKE_THUMB, higher: true, mount: mountSnake, controls: 'dpad' }
+  { id: 'snake', title: 'Snake', blurb: 'Eat, grow, and do not crash.', thumb: SNAKE_THUMB, higher: true, mount: mountSnake, controls: 'dpad' },
+  { id: 'lanes', title: 'Lane Dodger', blurb: 'Switch lanes and dodge the blocks.', thumb: LANES_THUMB, higher: true, mount: mountLanes, controls: 'lr' },
+  { id: 'g2048', title: '2048', blurb: 'Slide and merge the numbers.', thumb: G2048_THUMB, higher: true, mount: mount2048, controls: 'dpad' },
+  { id: 'memory', title: 'Memory Match', blurb: 'Find all the pairs in few moves.', thumb: MEMORY_THUMB, higher: false, mount: mountMemory, controls: 'none', label: 'Moves' },
+  { id: 'sokoban', title: 'Sokoban', blurb: 'Push the boxes onto the spots.', thumb: SOKOBAN_THUMB, higher: true, mount: mountSokoban, controls: 'none', label: 'Levels' }
 ];
 const gameById = id => GAMES.find(g => g.id === id);
 const gameByTitle = title => GAMES.find(g => g.title === title);
@@ -23,7 +35,7 @@ export function challengeCardMarkup(body, mine, senderId) {
   const game = challenge && gameByTitle(challenge[1]);
   if (game) {
     const score = Number(challenge[2]);
-    return `<div class="challenge-card"><strong>\u{1F3AE} ${esc(game.title)} challenge</strong><span class="challenge-score">${score}</span><small>to beat</small>${mine ? '' : `<button type="button" class="button primary" data-play-challenge="${game.id}" data-beat="${score}" data-from="${esc(senderId)}">Play and beat ${score}</button>`}</div>`;
+    return `<div class="challenge-card"><strong>\u{1F3AE} ${esc(game.title)} challenge</strong><span class="challenge-score">${score}</span><small>${game.higher ? 'to beat' : 'to beat (lower wins)'}</small>${mine ? '' : `<button type="button" class="button primary" data-play-challenge="${game.id}" data-beat="${score}" data-from="${esc(senderId)}">Play and beat ${score}</button>`}</div>`;
   }
   const result = RESULT_RE.exec(body || '');
   if (result && gameByTitle(result[1])) return `<div class="challenge-card result"><strong>\u{1F3AE} ${esc(result[1])} result</strong><span>${esc(result[2])}</span></div>`;
@@ -101,9 +113,10 @@ async function renderPlay(game, beat, fromId) {
     rival = data?.display_name || data?.username || 'Your friend';
   }
   dom.viewContainer.innerHTML = `<div class="game-screen">
-    <div class="game-bar"><button type="button" class="button subtle" data-games-back>‹ Games</button><div class="game-stats"><span>Score <b id="game-score">0</b></span><span>Best <b id="game-best">${esc(scoreText(best))}</b></span></div><button type="button" class="icon-button" id="game-pause" aria-label="Pause">${icon('pause')}</button></div>
+    <div class="game-bar"><button type="button" class="button subtle" data-games-back>‹ Games</button><div class="game-stats"><span>${esc(game.label || 'Score')} <b id="game-score">0</b></span><span>Best <b id="game-best">${esc(scoreText(best))}</b></span></div><button type="button" class="icon-button" id="game-pause" aria-label="Pause">${icon('pause')}</button></div>
     ${rival ? `<div class="challenge-banner">\u{1F3AE} Beat ${esc(rival)}’s ${beat}</div>` : ''}
     <div class="game-board" id="game-board"><div class="game-overlay" id="game-overlay" hidden></div></div>
+    ${game.controls === 'lr' ? `<div class="dpad lr" aria-label="Lane buttons"><button type="button" data-dpad="left" aria-label="Left">◀</button><button type="button" data-dpad="right" aria-label="Right">▶</button></div>` : ''}
     ${game.controls === 'dpad' ? `<div class="dpad" aria-label="Direction buttons"><button type="button" data-dpad="up" aria-label="Up">▲</button><button type="button" data-dpad="left" aria-label="Left">◀</button><button type="button" data-dpad="down" aria-label="Down">▼</button><button type="button" data-dpad="right" aria-label="Right">▶</button></div>` : ''}
     <div id="challenge-box"></div></div>`;
   const overlay = $('#game-overlay');
@@ -116,7 +129,7 @@ async function renderPlay(game, beat, fromId) {
       overlay.innerHTML = `<h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}<div class="overlay-buttons">${buttons.map((b, i) => `<button type="button" class="button${b.primary ? ' primary' : ''}" data-overlay-action="${i}">${esc(b.label)}</button>`).join('')}</div>`;
       overlay.querySelectorAll('[data-overlay-action]').forEach(el => el.addEventListener('click', () => buttons[Number(el.dataset.overlayAction)].action()));
     },
-    async gameOver(score, won) {
+    async gameOver(score, won, title) {
       const improved = best === null || (game.higher ? score > best : score < best);
       let saveFailed = false;
       if (score > 0) {
@@ -124,17 +137,17 @@ async function renderPlay(game, beat, fromId) {
         if (error) saveFailed = true; else if (data !== null && data !== undefined) best = data;
       }
       const bestEl = $('#game-best'); if (bestEl) bestEl.textContent = scoreText(best);
-      const beaten = beat > 0 && score > beat;
-      const lines = [`Score ${score}${improved && score > 0 && !saveFailed ? ' — new best!' : ''}`];
+      const beaten = beat > 0 && (game.higher ? score > beat : score < beat);
+      const lines = [`${game.label || 'Score'} ${score}${improved && score > 0 && !saveFailed ? ' — new best!' : ''}`];
       if (beat > 0) lines.push(beaten ? `You beat ${rival}’s ${beat}!` : `${rival}’s ${beat} still stands.`);
       if (saveFailed) lines.push('Your score could not be saved.');
       const buttons = [{ label: 'Play again', action: () => { $('#challenge-box').innerHTML = ''; handle.restart(); }, primary: true }];
       if (beat > 0 && fromId && !resultSent) buttons.push({ label: `Send result to ${rival}`, action: async () => {
         const text = `\u{1F3AE} ${game.title} result: ` + (beaten ? `I scored ${score} and beat your ${beat}!` : `I scored ${score}. Your ${beat} still stands.`);
-        if (await sendMessage(fromId, text)) { resultSent = true; toast(`Result sent to ${rival}.`); api.gameOver(score, won); } else toast('Could not send the result.');
+        if (await sendMessage(fromId, text)) { resultSent = true; toast(`Result sent to ${rival}.`); api.gameOver(score, won, title); } else toast('Could not send the result.');
       } });
       if (score > 0 && beat === 0) buttons.push({ label: 'Challenge a friend', action: () => challenge(game, score) });
-      api.showOverlay({ title: won ? 'You filled the board!' : (beaten ? 'You win!' : 'Game over'), text: lines.join(' · '), buttons });
+      api.showOverlay({ title: title || (beaten ? 'You win!' : won ? 'Well done!' : 'Game over'), text: lines.join(' · '), buttons });
     }
   };
   const handle = game.mount($('#game-board'), api);

@@ -452,3 +452,10 @@ label small{font-weight:400}
 .challenge-card .challenge-score{font:700 34px var(--serif);color:var(--accent-strong);line-height:1}
 .challenge-card small{color:var(--muted)}.challenge-card .button{margin-top:6px}
 .challenge-card.result span{line-height:1.35}
+
+.memory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:360px;padding:10px;box-sizing:border-box}
+.memory-card{aspect-ratio:1;border:2px solid var(--line-strong);border-radius:12px;background:var(--accent);color:inherit;font-size:clamp(24px,9vw,38px);display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;padding:0}
+.memory-card.shown{background:var(--paper)}.memory-card.matched{background:color-mix(in srgb,#5f7f5a 25%,var(--paper));border-color:#5f7f5a;cursor:default}
+.game-extra{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}.game-extra span{color:var(--muted);font-size:14px;margin-right:auto}
+.dpad.lr{grid-template-columns:repeat(2,110px);grid-template-areas:"left right"}
+.dpad.lr [data-dpad=left]{grid-area:left}.dpad.lr [data-dpad=right]{grid-area:right}

@@ -39,5 +39,5 @@ export function step(game, rng = Math.random) {
   if (!game.food) { game.won = true; game.alive = false; return { type: 'won' }; }
   return { type: 'eat' };
 }
-// Milliseconds per step: starts relaxed, gets quicker with each point, with a floor.
-export const tickMs = score => Math.max(90, 200 - score * 4);
+// Milliseconds per step: the speed stays the same for the whole game.
+export const tickMs = () => 200;
