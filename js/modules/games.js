@@ -2,6 +2,7 @@
 import { mount2048 } from '../games/g2048.js';
 import { mountLanes } from '../games/lanes.js';
 import { mountMemory } from '../games/memory.js';
+import { mountShooter } from '../games/shooter.js';
 import { mountSnake } from '../games/snake.js';
 import { mountSokoban } from '../games/sokoban.js';
 import { icon } from './icons.js';
@@ -13,13 +14,15 @@ const MEMORY_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g stroke="va
 const G2048_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g font-family="Georgia,serif" font-weight="700" font-size="16" text-anchor="middle"><rect x="24" y="12" width="34" height="32" rx="6" fill="#ecd9b4"/><text x="41" y="34" fill="#6b5a43">4</text><rect x="62" y="12" width="34" height="32" rx="6" fill="#e5935c"/><text x="79" y="34" fill="#fff">16</text><rect x="24" y="48" width="34" height="32" rx="6" fill="#efe4cf"/><text x="41" y="70" fill="#6b5a43">2</text><rect x="62" y="48" width="34" height="32" rx="6" fill="#d9b44a"/><text x="79" y="70" fill="#fff">128</text></g></svg>';
 const SOKOBAN_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g fill="var(--muted)"><rect x="18" y="14" width="84" height="8" rx="3"/><rect x="18" y="70" width="84" height="8" rx="3"/></g><rect x="38" y="36" width="24" height="24" rx="5" fill="var(--accent)"/><circle cx="82" cy="48" r="5" fill="#5f7f5a"/><circle cx="24" cy="48" r="9" fill="var(--accent-strong)"/></svg>';
 const LANES_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g stroke="var(--line-strong)" stroke-width="2" stroke-dasharray="6 5"><line x1="43" y1="6" x2="43" y2="86"/><line x1="77" y1="6" x2="77" y2="86"/></g><rect x="14" y="14" width="22" height="18" rx="5" fill="var(--accent-strong)"/><rect x="84" y="30" width="22" height="18" rx="5" fill="var(--accent-strong)"/><rect x="49" y="58" width="22" height="22" rx="6" fill="var(--accent)"/></svg>';
+const SHOOTER_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><rect x="0" y="0" width="120" height="92" fill="#1b2130"/><g fill="#fff"><rect x="14" y="12" width="2" height="2"/><rect x="96" y="20" width="2" height="2"/><rect x="40" y="30" width="2" height="2"/><rect x="104" y="64" width="2" height="2"/></g><path d="M60 8 L66 20 L78 30 L78 34 L68 30 L64 36 L56 36 L52 30 L42 34 L42 30 L54 20Z" fill="#c4503f" transform="rotate(180 60 22)"/><path d="M60 52 L66 66 L80 78 L80 82 L68 78 L64 84 L56 84 L52 78 L40 82 L40 78 L54 66Z" fill="var(--accent)"/><rect x="59" y="36" width="2" height="8" rx="1" fill="#ffe9a8"/></svg>';
 // Games list: id (matches the database), title, blurb, thumbnail and the function that starts it.
 export const GAMES = [
   { id: 'snake', title: 'Snake', blurb: 'Eat, grow, and do not crash.', thumb: SNAKE_THUMB, higher: true, mount: mountSnake, controls: 'dpad' },
   { id: 'lanes', title: 'Lane Dodger', blurb: 'Switch lanes and dodge the blocks.', thumb: LANES_THUMB, higher: true, mount: mountLanes, controls: 'lr' },
   { id: 'g2048', title: '2048', blurb: 'Slide and merge the numbers.', thumb: G2048_THUMB, higher: true, mount: mount2048, controls: 'dpad' },
   { id: 'memory', title: 'Memory Match', blurb: 'Find all the pairs in few moves.', thumb: MEMORY_THUMB, higher: false, mount: mountMemory, controls: 'none', label: 'Moves' },
-  { id: 'sokoban', title: 'Sokoban', blurb: 'Push the boxes onto the spots.', thumb: SOKOBAN_THUMB, higher: true, mount: mountSokoban, controls: 'none', label: 'Levels' }
+  { id: 'sokoban', title: 'Sokoban', blurb: 'Push the boxes onto the spots.', thumb: SOKOBAN_THUMB, higher: true, mount: mountSokoban, controls: 'none', label: 'Levels' },
+  { id: 'shooter', title: 'Space Shooter', blurb: 'Shoot the waves and grab power-ups.', thumb: SHOOTER_THUMB, higher: true, mount: mountShooter, controls: 'none' }
 ];
 const gameById = id => GAMES.find(g => g.id === id);
 const gameByTitle = title => GAMES.find(g => g.title === title);
