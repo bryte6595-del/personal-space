@@ -2,10 +2,12 @@
 import { mount2048 } from '../games/g2048.js';
 import { mountLanes } from '../games/lanes.js';
 import { mountMemory } from '../games/memory.js';
+import { LEVELS, mountOware, newOware } from '../games/oware.js';
 import { mountShooter } from '../games/shooter.js';
 import { mountSnake } from '../games/snake.js';
 import { mountSokoban } from '../games/sokoban.js';
 import { icon } from './icons.js';
+import { activeMatches, createMatch, loadMatch, opponentOf, resignMatch, seatOf, submitMove, watchMatch } from './matches.js';
 import { dom, ps } from './state.js';
 import { $, avatarMarkup, esc, pageHead, toast } from './utils.js';
 
@@ -15,6 +17,7 @@ const G2048_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g font-family
 const SOKOBAN_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g fill="var(--muted)"><rect x="18" y="14" width="84" height="8" rx="3"/><rect x="18" y="70" width="84" height="8" rx="3"/></g><rect x="38" y="36" width="24" height="24" rx="5" fill="var(--accent)"/><circle cx="82" cy="48" r="5" fill="#5f7f5a"/><circle cx="24" cy="48" r="9" fill="var(--accent-strong)"/></svg>';
 const LANES_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><g stroke="var(--line-strong)" stroke-width="2" stroke-dasharray="6 5"><line x1="43" y1="6" x2="43" y2="86"/><line x1="77" y1="6" x2="77" y2="86"/></g><rect x="14" y="14" width="22" height="18" rx="5" fill="var(--accent-strong)"/><rect x="84" y="30" width="22" height="18" rx="5" fill="var(--accent-strong)"/><rect x="49" y="58" width="22" height="22" rx="6" fill="var(--accent)"/></svg>';
 const SHOOTER_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><rect x="0" y="0" width="120" height="92" fill="#1b2130"/><g fill="#fff"><rect x="14" y="12" width="2" height="2"/><rect x="96" y="20" width="2" height="2"/><rect x="40" y="30" width="2" height="2"/><rect x="104" y="64" width="2" height="2"/></g><path d="M60 8 L66 20 L78 30 L78 34 L68 30 L64 36 L56 36 L52 30 L42 34 L42 30 L54 20Z" fill="#c4503f" transform="rotate(180 60 22)"/><path d="M60 52 L66 66 L80 78 L80 82 L68 78 L64 84 L56 84 L52 78 L40 82 L40 78 L54 66Z" fill="var(--accent)"/><rect x="59" y="36" width="2" height="8" rx="1" fill="#ffe9a8"/></svg>';
+const OWARE_THUMB = '<svg viewBox="0 0 120 92" aria-hidden="true"><rect x="8" y="16" width="104" height="60" rx="14" fill="#a8703f"/><g fill="#6b4423">'+[0,1,2,3,4,5].map(i=>`<circle cx="${22+i*15.2}" cy="36" r="6.5"/><circle cx="${22+i*15.2}" cy="56" r="6.5"/>`).join('')+'</g><g fill="#f2e8d5"><circle cx="37" cy="56" r="2"/><circle cx="41" cy="58" r="2"/><circle cx="68" cy="36" r="2"/><circle cx="72" cy="38" r="2"/><circle cx="70" cy="34" r="2"/></g></svg>';
 // Games list: id (matches the database), title, blurb, thumbnail and the function that starts it.
 export const GAMES = [
   { id: 'snake', title: 'Snake', blurb: 'Eat, grow, and do not crash.', thumb: SNAKE_THUMB, higher: true, mount: mountSnake, controls: 'dpad' },
@@ -22,7 +25,8 @@ export const GAMES = [
   { id: 'g2048', title: '2048', blurb: 'Slide and merge the numbers.', thumb: G2048_THUMB, higher: true, mount: mount2048, controls: 'dpad' },
   { id: 'memory', title: 'Memory Match', blurb: 'Find all the pairs in few moves.', thumb: MEMORY_THUMB, higher: false, mount: mountMemory, controls: 'none', label: 'Moves' },
   { id: 'sokoban', title: 'Sokoban', blurb: 'Push the boxes onto the spots.', thumb: SOKOBAN_THUMB, higher: true, mount: mountSokoban, controls: 'none', label: 'Levels' },
-  { id: 'shooter', title: 'Space Shooter', blurb: 'Shoot the waves and grab power-ups.', thumb: SHOOTER_THUMB, higher: true, mount: mountShooter, controls: 'none' }
+  { id: 'shooter', title: 'Space Shooter', blurb: 'Shoot the waves and grab power-ups.', thumb: SHOOTER_THUMB, higher: true, mount: mountShooter, controls: 'none' },
+  { id: 'oware', title: 'Oware', blurb: 'The classic seed game. Play the computer or a friend.', thumb: OWARE_THUMB, higher: true, kind: 'board', mountBoard: mountOware, newState: newOware }
 ];
 const gameById = id => GAMES.find(g => g.id === id);
 const gameByTitle = title => GAMES.find(g => g.title === title);
@@ -32,8 +36,12 @@ const scoreText = value => (value === null || value === undefined ? '–' : Stri
 
 // Challenge and result messages are normal chat text that the chat shows as cards.
 const CHALLENGE_RE = /^\u{1F3AE} (.+?) challenge: I scored (\d+)\. Can you beat it\?$/u;
+const INVITE_RE = /^\u{1F3B2} (.+?) match invite: ([0-9a-f-]{36})$/u;
 const RESULT_RE = /^\u{1F3AE} (.+?) result: (.+)$/u;
 export function challengeCardMarkup(body, mine, senderId) {
+  const invite = INVITE_RE.exec(body || '');
+  const boardGame = invite && gameByTitle(invite[1]);
+  if (boardGame) return `<div class="challenge-card"><strong>\u{1F3B2} ${esc(boardGame.title)} match</strong><small>${mine ? 'You invited them to play' : 'You are invited to play'}</small><button type="button" class="button primary" data-open-match="${esc(invite[2])}" data-game="${boardGame.id}">Open the match</button></div>`;
   const challenge = CHALLENGE_RE.exec(body || '');
   const game = challenge && gameByTitle(challenge[1]);
   if (game) {
@@ -56,24 +64,25 @@ export async function renderGames() {
   const params = new URLSearchParams(location.search);
   const game = gameById(params.get('game'));
   if (game && params.get('board')) return renderBoard(game);
+  if (game && game.kind === 'board') return renderBoardGame(game, params.get('match') || '');
   if (game) return renderPlay(game, Number(params.get('beat')) || 0, params.get('from') || '');
   const { bests, error } = await loadBests();
   dom.viewContainer.innerHTML = pageHead('Games', 'Beat your best score and your friends’ scores.') +
     (error ? '<p class="muted">Scores are unavailable right now. You can still play.</p>' : '') +
-    `<div class="games-grid">${GAMES.map(g => `<div class="game-card"><div class="game-card-art">${g.thumb}</div><b>${esc(g.title)}</b><small>${esc(g.blurb)}</small><small class="game-best">Best: ${esc(scoreText(bests[g.id]))}</small><div class="game-card-actions"><button type="button" class="button primary" data-open-game="${g.id}">Play</button><button type="button" class="button" data-open-board="${g.id}">Leaderboard</button></div></div>`).join('')}</div>
+    `<div class="games-grid">${GAMES.map(g => `<div class="game-card"><div class="game-card-art">${g.thumb}</div><b>${esc(g.title)}</b><small>${esc(g.blurb)}</small>${g.kind === 'board' ? '' : `<small class="game-best">Best: ${esc(scoreText(bests[g.id]))}</small>`}<div class="game-card-actions"><button type="button" class="button primary" data-open-game="${g.id}">Play</button><button type="button" class="button" data-open-board="${g.id}">Leaderboard</button></div></div>`).join('')}</div>
     <p class="muted games-more">More games are on the way.</p>`;
 }
 
 async function renderBoard(game) {
-  dom.viewContainer.innerHTML = `<div class="game-screen"><div class="game-bar"><button type="button" class="button subtle" data-games-back>‹ Games</button><h2 class="board-title">${esc(game.title)} leaderboard</h2></div><div class="card" id="board-body"><p class="muted">Loading…</p></div><div class="board-actions"><button type="button" class="button primary" data-open-game="${game.id}">Play ${esc(game.title)}</button></div></div>`;
-  const { data, error } = await ps.supabase.rpc('game_leaderboard', { p_game: game.id });
+  dom.viewContainer.innerHTML = `<div class="game-screen"><div class="game-bar"><button type="button" class="button subtle" data-games-back>‹ Games</button><h2 class="board-title">${esc(game.title)} ${game.kind === 'board' ? 'wins' : 'leaderboard'}</h2></div><div class="card" id="board-body"><p class="muted">Loading…</p></div><div class="board-actions"><button type="button" class="button primary" data-open-game="${game.id}">Play ${esc(game.title)}</button></div></div>`;
+  const { data, error } = await ps.supabase.rpc(game.kind === 'board' ? 'board_leaderboard' : 'game_leaderboard', { p_game: game.id });
   const box = $('#board-body');
   if (!box) return;
   if (error) { box.innerHTML = '<p class="muted">Could not load the leaderboard. Please try again later.</p>'; return; }
   const medals = ['\u{1F947}', '\u{1F948}', '\u{1F949}'];
   box.innerHTML = (data || []).length
     ? `<ol class="rank-list">${data.map((r, i) => `<li${r.is_me ? ' class="me"' : ''}><span class="rank">${medals[i] || i + 1}</span>${avatarMarkup(r, 'sm')}<span class="rank-name">${esc(r.is_me ? 'You' : (r.display_name || r.username))}</span><b>${esc(String(r.score))}</b></li>`).join('')}</ol>`
-    : '<p class="muted">No scores yet. Play to be the first.</p>';
+    : `<p class="muted">${game.kind === 'board' ? 'No wins yet. Beat a friend to get on the board.' : 'No scores yet. Play to be the first.'}</p>`;
 }
 
 async function friendList() {
@@ -157,4 +166,84 @@ async function renderPlay(game, beat, fromId) {
   current = handle;
   $('#game-pause').addEventListener('click', () => { if (handle.state === 'playing') handle.pause(); else if (handle.state === 'paused') handle.resume(); });
   dom.viewContainer.querySelectorAll('[data-dpad]').forEach(btn => btn.addEventListener('pointerdown', e => { e.preventDefault(); handle.turn(btn.dataset.dpad); }));
+}
+
+// ---- board games (played against the computer or a friend)
+const RULES = {
+  oware: ['Each player owns the six pits on their side. You start with 4 seeds in every pit.', 'On your turn, pick one of your pits, lift all its seeds and drop them one by one into the pits that follow, going round the board the same way each time. If there are 12 or more seeds, skip the pit you lifted them from.', 'If your last seed lands in an opponent’s pit and makes it 2 or 3 seeds, you capture them. You also capture the pits just before it, as long as each holds 2 or 3.', 'You may not take all of your opponent’s seeds in one go: in that case nothing is captured. If your opponent has no seeds, you must play a move that gives them some.', 'The first player to capture 25 seeds wins.']
+};
+async function playerNames(ids) {
+  if (!ids.length) return {};
+  const { data } = await ps.supabase.from('profiles').select('id,username,display_name').in('id', ids);
+  return Object.fromEntries((data || []).map(p => [p.id, p.display_name || p.username]));
+}
+const boardHeader = (game, subtitle) => `<div class="game-bar"><button type="button" class="button subtle" data-games-back>‹ Games</button><h2 class="board-title">${esc(game.title)}${subtitle ? ` <small>${esc(subtitle)}</small>` : ''}</h2></div>`;
+
+async function renderBoardGame(game, matchId) {
+  if (matchId) return renderMatch(game, matchId);
+  dom.viewContainer.innerHTML = `<div class="game-screen board-screen">${boardHeader(game)}
+    <div class="card"><h3>Play the computer</h3><div class="level-row">${Object.entries(LEVELS).map(([id, name]) => `<button type="button" class="button primary" data-level="${id}">${name}</button>`).join('')}</div></div>
+    <div class="card"><h3>Play a friend</h3><div id="friend-pick"><p class="muted">Loading…</p></div></div>
+    <div class="card" id="my-matches" hidden><h3>Your matches</h3><div id="match-list"></div></div>
+    <details class="card"><summary>How to play</summary>${(RULES[game.id] || []).map(line => `<p>${esc(line)}</p>`).join('')}</details></div>`;
+  const screen = dom.viewContainer.querySelector('.board-screen');
+  screen.querySelector('.level-row').addEventListener('click', event => { const level = event.target.closest('[data-level]')?.dataset.level; if (level) renderComputerGame(game, level); });
+  const [people, mine] = await Promise.all([friendList(), activeMatches(game.id)]);
+  if (!$('#friend-pick')) return;
+  const pick = $('#friend-pick');
+  if (people === null) pick.innerHTML = '<p class="muted">Could not load your friends.</p>';
+  else if (!people.length) pick.innerHTML = '<p class="muted">Add a friend first, then you can play them here.</p>';
+  else pick.innerHTML = `<div class="challenge-list">${people.map(p => `<button type="button" class="button subtle" data-match-friend="${p.id}" data-name="${esc(p.display_name || p.username)}">${esc(p.display_name || p.username)}</button>`).join('')}</div>`;
+  pick.addEventListener('click', async event => {
+    const button = event.target.closest('[data-match-friend]');
+    if (!button) return;
+    button.disabled = true;
+    const { id, error } = await createMatch(game.id, button.dataset.matchFriend, game.newState());
+    if (error || !id) { button.disabled = false; toast(error?.message || 'Could not start the match.'); return; }
+    await sendMessage(button.dataset.matchFriend, `\u{1F3B2} ${game.title} match invite: ${id}`);
+    history.pushState({}, '', `games.html?game=${game.id}&match=${id}`);
+    renderMatch(game, id);
+  });
+  if (mine.matches.length) {
+    const names = await playerNames(mine.matches.map(m => opponentOf(m, ps.currentUser.id)));
+    $('#my-matches').hidden = false;
+    $('#match-list').innerHTML = mine.matches.map(m => {
+      const myTurn = m.turn === seatOf(m, ps.currentUser.id);
+      return `<button type="button" class="match-row" data-open-match="${m.id}" data-game="${game.id}"><b>${esc(names[opponentOf(m, ps.currentUser.id)] || 'Friend')}</b><span class="${myTurn ? 'your-turn' : 'muted'}">${myTurn ? 'Your turn' : 'Waiting'}</span></button>`;
+    }).join('');
+  }
+}
+
+function renderComputerGame(game, level) {
+  dom.viewContainer.innerHTML = `<div class="game-screen board-screen">${boardHeader(game, `vs Computer (${LEVELS[level]})`)}<div id="board-root"></div></div>`;
+  current = { destroy() { handle.destroy(); } };
+  const handle = game.mountBoard($('#board-root'), { seat: 1, level, online: false, opponentName: 'Computer' });
+}
+
+async function renderMatch(game, matchId) {
+  dom.viewContainer.innerHTML = `<div class="game-screen board-screen">${boardHeader(game)}<div id="board-root"><p class="muted">Loading…</p></div></div>`;
+  const { match, error } = await loadMatch(matchId);
+  const root = $('#board-root');
+  if (!root) return;
+  const me = ps.currentUser.id, seat = match ? seatOf(match, me) : 0;
+  if (error || !match || !seat || match.game !== game.id) { root.innerHTML = '<p class="muted">This match could not be found.</p>'; return; }
+  const rivalId = opponentOf(match, me), names = await playerNames([rivalId]), rival = names[rivalId] || 'Friend';
+  dom.viewContainer.querySelector('.board-title').innerHTML = `${esc(game.title)} <small>vs ${esc(rival)}</small>`;
+  const winnerSeat = m => (m.status !== 'finished' ? 0 : m.winner === m.player1 ? 1 : m.winner === m.player2 ? 2 : 3);
+  const handle = game.mountBoard(root, {
+    seat, state: match.state, online: true, opponentName: rival,
+    onMove: async state => { const { error: moveError } = await submitMove(match.id, state); if (moveError) { toast(moveError.message || 'Could not send your move.'); return false; } return true; },
+    onResign: async () => {
+      if (!window.confirm('Give up this match? Your friend will win.')) return;
+      const { error: resignError } = await resignMatch(match.id);
+      if (resignError) { toast('Could not give up the match.'); return; }
+      handle.forceEnd(3 - seat);
+    }
+  });
+  if (match.status === 'finished') handle.forceEnd(winnerSeat(match));
+  const stop = watchMatch(match.id, latest => {
+    if (latest.state && latest.state.moves > handle.state.moves) handle.remote(latest.state);
+    if (latest.status === 'finished' && !handle.state.over) handle.forceEnd(winnerSeat(latest));
+  });
+  current = { destroy() { stop(); handle.destroy(); } };
 }

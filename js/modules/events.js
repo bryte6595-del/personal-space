@@ -72,6 +72,7 @@ export function bindEvents() {
     const openGame = event.target.closest('[data-open-game]'); if (openGame) { await go('games', { game: openGame.dataset.openGame }); return; }
     const openBoard = event.target.closest('[data-open-board]'); if (openBoard) { await go('games', { game: openBoard.dataset.openBoard, board: true }); return; }
     const playChallengeBtn = event.target.closest('[data-play-challenge]'); if (playChallengeBtn) { await go('games', { game: playChallengeBtn.dataset.playChallenge, beat: Number(playChallengeBtn.dataset.beat), from: playChallengeBtn.dataset.from }); return; }
+    const openMatchBtn = event.target.closest('[data-open-match]'); if (openMatchBtn) { await go('games', { game: openMatchBtn.dataset.game, match: openMatchBtn.dataset.openMatch }); return; }
     if (event.target.closest('[data-games-back]')) { await go('games'); return; }
     const challengeBtn = event.target.closest('[data-challenge-user]'); if (challengeBtn) { await sendChallenge(challengeBtn); return; }
     const inviteBtn = event.target.closest('[data-create-invite]'); if (inviteBtn) { await createInvite(inviteBtn); return; }

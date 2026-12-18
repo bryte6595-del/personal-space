@@ -22,6 +22,7 @@ export async function go(view, options = {}) {
   if (nextView === 'games' && options.game) {
     params.set('game', options.game);
     if (options.board) params.set('board', '1');
+    if (options.match) params.set('match', options.match);
     if (options.beat) { params.set('beat', String(options.beat)); if (options.from) params.set('from', options.from); }
   }
   const tab = resolved.tab;
