@@ -6,7 +6,8 @@ export const canInvite = () => Boolean(ps.currentProfile?.can_invite);
 export const inviteCardMarkup = () => `<section class="card" id="invite-card"><h2>Invite a friend</h2><p class="muted">Each invite code works once and expires after 7 days. You can have up to 3 unused invites at a time.</p><div class="setting-row"><input id="invite-note" type="text" maxlength="60" placeholder="Who is it for? (optional)" aria-label="Who is the invite for"><button class="button primary" type="button" data-create-invite>Create invite</button></div><div id="invite-result"></div><div id="invite-list"></div></section>`;
 
 const siteUrl = () => new URL('./', location.href).href;
-const messageFor = code => `Hi! Join me on Personal Space: ${siteUrl()}\nChoose "Sign up" and use this invite code: ${code}\n(It works once and expires in 7 days.)`;
+const inviteLink = code => `${siteUrl()}?invite=${encodeURIComponent(code)}`;
+const messageFor = code => `Hi! Join me on Personal Space. Open this link and fill in the Create account form (your invite code is already filled in):\n${inviteLink(code)}\nInvite code: ${code}\n(It works once and expires in 7 days.)`;
 const dayText = iso => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
 function statusOf(row) {
   if (row.uses >= row.max_uses) return row.joined_name ? `Used by ${esc(row.joined_name)}` : 'Used';

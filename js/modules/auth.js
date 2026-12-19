@@ -43,6 +43,9 @@ export async function handleAuth(event, kind) {
     }
   } catch (error) {
     const text = errorText(error);
-    setAuthMessage(kind === 'register' && /database error saving new user/i.test(text) ? 'That username is already taken, or the invite code was just used up. Please try another username or ask for a new code.' : text, true);
+    const message = kind === 'register' && /database error saving new user/i.test(text) ? 'That username is already taken, or the invite code was just used up. Please try another username or ask for a new code.'
+      : kind === 'login' && /invalid login credentials/i.test(text) ? 'Wrong email or password. New here? Tap Create account above and use your invite code.'
+      : text;
+    setAuthMessage(message, true);
   } finally { setBusy(formEl, false); }
 }

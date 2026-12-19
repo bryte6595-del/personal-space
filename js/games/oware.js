@@ -1,159 +1,157 @@
-// Oware: sow seeds around twelve pits and capture your opponent's seeds. Includes the rules, the computer player and the board screen.
+// Oware: drop beads round the board, win extra turns by ending in your score pit, and capture the beads opposite an empty pit.
 import { playTone } from '../modules/sound.js';
 
-// Pits 0-5 belong to player 1 (left to right), pits 6-11 to player 2. Seeds are sown in the order 0, 1, 2 ... 11, 0 ...
-export const owner = pit => (pit < 6 ? 1 : 2);
-export const newOware = () => ({ pits: Array(12).fill(4), store: [0, 0], turn: 1, moves: 0, over: false, winner: 0 });
-const sideRange = player => (player === 1 ? [0, 1, 2, 3, 4, 5] : [6, 7, 8, 9, 10, 11]);
-const seedsOn = (pits, player) => sideRange(player).reduce((sum, i) => sum + pits[i], 0);
+// Board positions: 0-5 player 1's pits (left to right), 6 player 1's score pit, 7-12 player 2's pits, 13 player 2's score pit.
+export const STORE = { 1: 6, 2: 13 };
+const PITS = { 1: [0, 1, 2, 3, 4, 5], 2: [7, 8, 9, 10, 11, 12] };
+export const ownerOf = pos => (pos <= 5 ? 1 : pos >= 7 && pos <= 12 ? 2 : 0);
+export const oppositeOf = pos => 12 - pos;
+export const newOware = () => ({ board: [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0], turn: 1, moves: 0, over: false, winner: 0 });
+const beadsOnSide = (board, player) => PITS[player].reduce((sum, p) => sum + board[p], 0);
 
-// Sows the seeds of one pit (the starting pit is skipped on laps). Returns the new pits, the last pit and the pits that got a seed.
-export function sow(pits, pit) {
-  const next = pits.slice(), path = [];
-  let seeds = next[pit], i = pit;
+// Drops the beads of one pit. Your own score pit is skipped unless the bead is your very last; the other player's score pit is always skipped.
+export function sow(board, pit, player) {
+  const next = board.slice(), path = [];
+  let beads = next[pit], pos = pit;
   next[pit] = 0;
-  while (seeds > 0) { i = (i + 1) % 12; if (i === pit) continue; next[i] += 1; seeds -= 1; path.push(i); }
-  return { pits: next, last: i, path };
+  while (beads > 0) {
+    pos = (pos + 1) % 14;
+    if (pos === STORE[3 - player]) continue;
+    if (pos === STORE[player] && beads > 1) continue;
+    next[pos] += 1; beads -= 1; path.push(pos);
+  }
+  return { board: next, last: pos, path };
 }
-// Pits captured by a move: the last pit and the unbroken run behind it on the opponent's side holding 2 or 3 seeds.
-// If that would take every seed the opponent has, nothing is captured.
-export function capturedPits(pits, last, player) {
-  const taken = [];
-  let i = last;
-  while (owner(i) !== player && (pits[i] === 2 || pits[i] === 3)) { taken.push(i); i = (i + 11) % 12; }
-  if (taken.length && taken.length && taken.reduce((s, p) => s + pits[p], 0) === seedsOn(pits, 3 - player)) return [];
-  return taken;
-}
-// Pits the player to move may play. If the opponent has no seeds, only moves that give them seeds are allowed.
-export function legalMoves(state) {
-  const me = state.turn;
-  const mine = sideRange(me).filter(i => state.pits[i] > 0);
-  if (seedsOn(state.pits, 3 - me) > 0) return mine;
-  return mine.filter(i => sow(state.pits, i).path.some(p => owner(p) !== me));
-}
-function finish(state) {
-  const next = { ...state, pits: Array(12).fill(0), store: [state.store[0] + seedsOn(state.pits, 1), state.store[1] + seedsOn(state.pits, 2)], over: true };
-  next.winner = next.store[0] > next.store[1] ? 1 : next.store[1] > next.store[0] ? 2 : 3;
-  return next;
-}
-// Plays a pit. Returns { state, path, captured } where captured lists the emptied pits, or null if the move is not allowed.
+export const legalMoves = state => PITS[state.turn].filter(p => state.board[p] > 0);
+// Plays a pit. Returns { state, path, captured, extra } or null if the move is not allowed. captured is { pit, from, count } when a capture happens.
 export function applyMove(state, pit) {
   if (state.over || !legalMoves(state).includes(pit)) return null;
-  const me = state.turn;
-  const sown = sow(state.pits, pit);
-  const captured = capturedPits(sown.pits, sown.last, me);
-  const store = state.store.slice(), pits = sown.pits;
-  captured.forEach(p => { store[me - 1] += pits[p]; pits[p] = 0; });
-  let next = { pits, store, turn: 3 - me, moves: state.moves + 1, over: false, winner: 0 };
-  if (store[me - 1] >= 25) next = { ...next, over: true, winner: me };
-  else if (store[0] === 24 && store[1] === 24) next = { ...next, over: true, winner: 3 };
-  else if (next.moves >= 200 || legalMoves(next).length === 0) next = finish(next);
-  return { state: next, path: sown.path, captured };
+  const me = state.turn, sown = sow(state.board, pit, me), board = sown.board;
+  let captured = null, extra = false;
+  if (sown.last === STORE[me]) extra = true;
+  else if (ownerOf(sown.last) === me && board[sown.last] === 1 && board[oppositeOf(sown.last)] > 0) {
+    const from = oppositeOf(sown.last), count = board[from] + 1;
+    captured = { pit: sown.last, from, count };
+    board[STORE[me]] += count; board[from] = 0; board[sown.last] = 0;
+  }
+  let next = { board, turn: extra ? me : 3 - me, moves: state.moves + 1, over: false, winner: 0 };
+  if (beadsOnSide(board, 1) === 0 || beadsOnSide(board, 2) === 0) {
+    [1, 2].forEach(p => { board[STORE[p]] += beadsOnSide(board, p); PITS[p].forEach(i => { board[i] = 0; }); });
+    next = { ...next, over: true, winner: board[6] > board[13] ? 1 : board[13] > board[6] ? 2 : 3 };
+  }
+  return { state: next, path: sown.path, captured, extra };
 }
 
 // ---- computer player
-const SCORE_WIN = 10000;
 function evaluate(state, me) {
-  if (state.over) return state.winner === me ? SCORE_WIN : state.winner === 3 ? 0 : -SCORE_WIN;
   const other = 3 - me;
-  return (state.store[me - 1] - state.store[other - 1]) * 10 + (seedsOn(state.pits, me) - seedsOn(state.pits, other)) * 0.6 + (state.turn === me ? 1 : -1);
+  if (state.over) return state.winner === me ? 10000 : state.winner === 3 ? 0 : -10000;
+  return (state.board[STORE[me]] - state.board[STORE[other]]) * 10 + (beadsOnSide(state.board, me) - beadsOnSide(state.board, other)) * 0.5;
 }
 function search(state, depth, alpha, beta, me, budget) {
   budget.nodes += 1;
   if (depth === 0 || state.over || budget.nodes > budget.limit) return evaluate(state, me);
-  const moves = legalMoves(state).map(pit => ({ pit, result: applyMove(state, pit) })).sort((a, b) => b.result.captured.length - a.result.captured.length);
-  if (state.turn === me) {
-    let best = -Infinity;
-    for (const m of moves) { best = Math.max(best, search(m.result.state, depth - 1, alpha, beta, me, budget)); alpha = Math.max(alpha, best); if (alpha >= beta) break; }
-    return best;
+  const moves = legalMoves(state).map(pit => ({ pit, result: applyMove(state, pit) })).sort((a, b) => (b.result.extra - a.result.extra) || ((b.result.captured?.count || 0) - (a.result.captured?.count || 0)));
+  const maximising = state.turn === me;
+  let best = maximising ? -Infinity : Infinity;
+  for (const m of moves) {
+    const score = search(m.result.state, depth - 1, alpha, beta, me, budget);
+    if (maximising) { best = Math.max(best, score); alpha = Math.max(alpha, best); } else { best = Math.min(best, score); beta = Math.min(beta, best); }
+    if (alpha >= beta) break;
   }
-  let best = Infinity;
-  for (const m of moves) { best = Math.min(best, search(m.result.state, depth - 1, alpha, beta, me, budget)); beta = Math.min(beta, best); if (alpha >= beta) break; }
   return best;
 }
 export const LEVELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
-// Picks a pit for the player to move. Easy plays loosely, Normal looks a few moves ahead, Hard looks much further.
+// Easy plays loosely, Normal looks a few moves ahead, Hard looks much further.
 export function chooseMove(state, level = 'normal', rng = Math.random) {
   const moves = legalMoves(state);
   if (!moves.length) return null;
   if (moves.length === 1) return moves[0];
   if (level === 'easy') {
-    if (rng() < 0.7) return moves[Math.floor(rng() * moves.length)];
-    const greedy = moves.map(pit => ({ pit, got: applyMove(state, pit).captured.length })).sort((a, b) => b.got - a.got);
-    return greedy[0].pit;
+    if (rng() < 0.65) return moves[Math.floor(rng() * moves.length)];
+    const gain = pit => { const r = applyMove(state, pit); return (r.extra ? 2 : 0) + (r.captured?.count || 0); };
+    return moves.slice().sort((a, b) => gain(b) - gain(a))[0];
   }
-  const depth = level === 'hard' ? 8 : 3, me = state.turn;
+  const depth = level === 'hard' ? 9 : 4, me = state.turn;
   let bestPit = moves[0], bestScore = -Infinity;
   moves.forEach(pit => {
-    const score = search(applyMove(state, pit).state, depth - 1, -Infinity, Infinity, me, { nodes: 0, limit: level === 'hard' ? 90000 : 20000 }) + rng() * 0.01;
+    const score = search(applyMove(state, pit).state, depth - 1, -Infinity, Infinity, me, { nodes: 0, limit: level === 'hard' ? 120000 : 25000 }) + rng() * 0.01;
     if (score > bestScore) { bestScore = score; bestPit = pit; }
   });
   return bestPit;
 }
-// Finds which pit was played to get from one position to the next (used to replay an opponent's move).
+// Finds which pit was played to get from one position to the next (used to replay a friend's move).
 export function findMove(from, to) {
-  return legalMoves(from).find(pit => { const r = applyMove(from, pit); return r && JSON.stringify(r.state.pits) === JSON.stringify(to.pits) && r.state.store[0] === to.store[0] && r.state.store[1] === to.store[1]; }) ?? null;
+  return legalMoves(from).find(pit => { const r = applyMove(from, pit); return r && JSON.stringify(r.state.board) === JSON.stringify(to.board); }) ?? null;
 }
 
 // ---- board screen
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const seedDots = n => '<i></i>'.repeat(Math.min(n, 16));
+const BEAD_COLORS = ['#f2e2c0', '#e0654f', '#4fa3d9', '#d9b44a', '#7bb27a', '#b58ad6'];
 
-// ctx: { seat, level, state, opponentName, online, onMove(state), onResign(), toast(text) }
+// Lays out n beads inside a round pit (percent positions), as a sunflower pattern so every bead stays visible.
+function layoutRound(n) {
+  if (n === 1) return [{ x: 50, y: 50, size: 30 }];
+  const c = 36 / Math.sqrt(n), size = Math.min(26, c * 1.55), golden = 2.39996;
+  return Array.from({ length: n }, (_, k) => { const r = c * Math.sqrt(k + 0.5), a = k * golden; return { x: 50 + r * Math.cos(a), y: 50 + r * Math.sin(a), size }; });
+}
+// Shows count beads inside the container, reusing bead elements so they glide to their new places.
+function showBeads(container, count, round) {
+  while (container.children.length > count) container.lastChild.remove();
+  while (container.children.length < count) { const bead = document.createElement('i'); bead.style.background = BEAD_COLORS[container.children.length % BEAD_COLORS.length]; container.appendChild(bead); }
+  if (!round) return;
+  layoutRound(count).forEach((spot, k) => { const style = container.children[k].style; style.left = spot.x + '%'; style.top = spot.y + '%'; style.width = style.height = spot.size + '%'; });
+}
+
+// ctx: { seat, level, state, opponentName, online, onMove(state), onResign() }
 export function mountOware(root, ctx) {
   const seat = ctx.seat || 1, opp = 3 - seat;
-  let state = ctx.state || newOware(), view = { pits: state.pits.slice(), store: state.store.slice() };
+  let state = ctx.state || newOware(), view = state.board.slice();
   let busy = false, destroyed = false, pending = null, highlight = new Set(), message = '';
   const names = { me: 'You', opp: ctx.opponentName || 'Computer' };
-  // Bottom row: my pits left to right. Top row: the opponent's pits, shown right to left.
-  const mine = sideOf(seat), theirs = sideOf(opp).slice().reverse();
-  function sideOf(p) { return p === 1 ? [0, 1, 2, 3, 4, 5] : [6, 7, 8, 9, 10, 11]; }
+  // Bottom row: my pits left to right. Top row: the opponent's pits, shown right to left so each pit sits across from its partner.
+  const mine = PITS[seat], theirs = PITS[opp].slice().reverse();
+  const pitButton = (i, disabled) => `<button type="button" class="mc-pit" data-pit="${i}" ${disabled ? 'disabled' : ''} aria-label="Pit"><span class="mc-beads"></span></button>`;
 
-  root.innerHTML = `<div class="oware"><p class="oware-status" id="ow-status" aria-live="polite"></p>
-    <div class="oware-board"><div class="oware-store" id="ow-store-opp"><b>0</b><small></small></div>
-    <div class="oware-rows"><div class="oware-row">${theirs.map(i => `<button type="button" class="oware-pit" data-pit="${i}" disabled aria-label="Pit"><span class="oware-seeds"></span><b>0</b></button>`).join('')}</div>
-    <div class="oware-row">${mine.map(i => `<button type="button" class="oware-pit" data-pit="${i}" aria-label="Pit"><span class="oware-seeds"></span><b>0</b></button>`).join('')}</div></div>
-    <div class="oware-store" id="ow-store-me"><b>0</b><small></small></div></div>
-    <div class="oware-actions" id="ow-actions"></div></div>`;
+  root.innerHTML = `<div class="oware"><p class="mc-status" id="mc-status" aria-live="polite"></p>
+    <div class="mc-board"><div class="mc-store opp" id="mc-store-opp"><span class="mc-name"></span><b>0</b><span class="mc-beads store"></span></div>
+    <div class="mc-rows"><div class="mc-row">${theirs.map(i => pitButton(i, true)).join('')}</div><div class="mc-row">${mine.map(i => pitButton(i, false)).join('')}</div></div>
+    <div class="mc-store me" id="mc-store-me"><span class="mc-name"></span><b>0</b><span class="mc-beads store"></span></div></div>
+    <div class="mc-actions" id="mc-actions"></div></div>`;
   const $ = sel => root.querySelector(sel);
-  $('#ow-store-opp small').textContent = names.opp; $('#ow-store-me small').textContent = names.me;
+  $('#mc-store-opp .mc-name').textContent = names.opp; $('#mc-store-me .mc-name').textContent = names.me;
 
   function draw() {
-    root.querySelectorAll('.oware-pit').forEach(button => {
-      const i = Number(button.dataset.pit), n = view.pits[i];
-      button.querySelector('b').textContent = String(n);
-      button.querySelector('.oware-seeds').innerHTML = seedDots(n);
+    root.querySelectorAll('.mc-pit').forEach(button => {
+      const i = Number(button.dataset.pit);
+      showBeads(button.querySelector('.mc-beads'), view[i], true);
       button.classList.toggle('lit', highlight.has(i));
-      button.classList.toggle('playable', !busy && !state.over && state.turn === seat && owner(i) === seat && legalMoves(state).includes(i));
-      button.setAttribute('aria-label', `Pit with ${n} seeds`);
+      button.classList.toggle('playable', !busy && !state.over && state.turn === seat && ownerOf(i) === seat && view[i] > 0);
+      button.setAttribute('aria-label', `Pit with ${view[i]} beads`);
     });
-    $('#ow-store-me b').textContent = String(view.store[seat - 1]);
-    $('#ow-store-opp b').textContent = String(view.store[opp - 1]);
-    const status = $('#ow-status');
+    [['#mc-store-me', seat], ['#mc-store-opp', opp]].forEach(([sel, p]) => { $(`${sel} b`).textContent = String(view[STORE[p]]); showBeads($(`${sel} .mc-beads`), view[STORE[p]], false); $(sel).classList.toggle('lit', highlight.has(STORE[p])); });
+    const status = $('#mc-status');
     if (state.over && !busy) status.textContent = state.winner === 3 ? 'It is a draw.' : state.winner === seat ? 'You won!' : `${names.opp} won.`;
     else if (message) status.textContent = message;
     else if (busy) status.textContent = '';
     else status.textContent = state.turn === seat ? 'Your move: pick one of your pits.' : (ctx.online ? `Waiting for ${names.opp}…` : 'Computer is thinking…');
     status.classList.toggle('good', state.over && state.winner === seat);
-    renderActions();
-  }
-  function renderActions() {
-    const box = $('#ow-actions');
-    const wanted = ctx.online ? (state.over ? '' : '<button type="button" class="button subtle" data-ow="resign">Give up</button>') : '<button type="button" class="button subtle" data-ow="again">New game</button>';
+    const wanted = ctx.online ? (state.over ? '' : '<button type="button" class="button subtle" data-mc="resign">Give up</button>') : '<button type="button" class="button subtle" data-mc="again">New game</button>';
+    const box = $('#mc-actions');
     if (box.dataset.shown !== wanted) { box.dataset.shown = wanted; box.innerHTML = wanted; }
   }
   async function animate(pit, result) {
-    busy = true; highlight = new Set(); message = ''; view.pits[pit] = 0; draw();
+    busy = true; highlight = new Set(); message = ''; view[pit] = 0; draw();
     for (const i of result.path) {
       if (destroyed) return;
-      await wait(140); view.pits[i] += 1; highlight = new Set([i]); playTone(300 + i * 25, 0.04, 'triangle', 0.04); draw();
+      await wait(150); view[i] += 1; highlight = new Set([i]); playTone(280 + (i % 7) * 40, 0.04, 'triangle', 0.04); draw();
     }
-    if (result.captured.length) {
-      await wait(260); highlight = new Set(result.captured); draw(); playTone(180, 0.2, 'sawtooth', 0.05);
-      await wait(380);
-      const gained = result.captured.reduce((sum, i) => sum + view.pits[i], 0);
-      result.captured.forEach(i => { view.pits[i] = 0; });
-      view.store[state.turn - 1] += gained;
+    if (result.captured) {
+      const { pit: landed, from, count } = result.captured;
+      await wait(250); highlight = new Set([landed, from]); draw(); playTone(180, 0.2, 'sawtooth', 0.05);
+      await wait(420);
+      view[landed] = 0; view[from] = 0; view[STORE[state.turn]] += count; highlight = new Set([STORE[state.turn]]); draw();
+      await wait(250);
     }
     highlight = new Set(); busy = false;
   }
@@ -163,16 +161,16 @@ export function mountOware(root, ctx) {
     const mover = state.turn;
     await animate(pit, result);
     if (destroyed) return true;
-    state = result.state; view = { pits: state.pits.slice(), store: state.store.slice() };
+    state = result.state; view = state.board.slice();
+    if (!state.over) message = result.extra ? (mover === seat ? 'Your last bead landed in your score pit: go again!' : `${names.opp} gets another turn.`) : result.captured ? (mover === seat ? `You captured ${result.captured.count} beads!` : `${names.opp} captured ${result.captured.count} beads.`) : '';
     draw();
     if (mover === seat && ctx.online && ctx.onMove) {
       const ok = await ctx.onMove(state);
-      if (ok === false) message = 'Could not send your move. Reload to continue.';
-      draw();
+      if (ok === false) { message = 'Could not send your move. Reload to continue.'; draw(); }
     }
-    if (state.over) { playTone(state.winner === seat ? 760 : 200, 0.3, 'triangle', 0.06); return true; }
+    if (state.over) { message = ''; draw(); playTone(state.winner === seat ? 760 : 200, 0.3, 'triangle', 0.06); return true; }
     if (pending) { const next = pending; pending = null; remote(next); }
-    else if (!ctx.online && state.turn === opp) { await wait(450); if (!destroyed) await computerMove(); }
+    else if (!ctx.online && state.turn === opp) { await wait(600); if (!destroyed) await computerMove(); }
     return true;
   }
   async function computerMove() {
@@ -186,24 +184,21 @@ export function mountOware(root, ctx) {
     if (busy) { pending = next; return; }
     const pit = next.moves === state.moves + 1 ? findMove(state, next) : null;
     if (pit !== null) play(pit);
-    else { state = next; view = { pits: next.pits.slice(), store: next.store.slice() }; draw(); }
+    else { state = next; view = next.board.slice(); message = ''; draw(); }
   }
   root.addEventListener('click', event => {
-    const pitButton = event.target.closest('[data-pit]');
-    if (pitButton) {
+    const button = event.target.closest('[data-pit]');
+    if (button) {
       if (busy || state.over || state.turn !== seat) return;
-      const pit = Number(pitButton.dataset.pit);
-      if (owner(pit) !== seat || view.pits[pit] === 0) return;
-      if (!legalMoves(state).includes(pit)) { message = 'Your opponent has no seeds, so you must play a pit that gives them some.'; draw(); setTimeout(() => { message = ''; if (!destroyed) draw(); }, 2500); return; }
+      const pit = Number(button.dataset.pit);
+      if (ownerOf(pit) !== seat || view[pit] === 0) return;
       message = ''; play(pit); return;
     }
-    const action = event.target.closest('[data-ow]')?.dataset.ow;
+    const action = event.target.closest('[data-mc]')?.dataset.mc;
     if (action === 'resign' && ctx.onResign) ctx.onResign();
-    if (action === 'again') { state = newOware(); view = { pits: state.pits.slice(), store: state.store.slice() }; busy = false; pending = null; message = ''; box0(); draw(); }
+    if (action === 'again') { state = newOware(); view = state.board.slice(); busy = false; pending = null; message = ''; draw(); }
   });
-  function box0() { $('#ow-actions').dataset.shown = ''; }
   draw();
-  if (!ctx.online && state.turn === opp && !state.over) computerMove();
   return {
     destroy() { destroyed = true; },
     remote,

@@ -472,14 +472,15 @@ label small{font-weight:400}
 .level-row{display:flex;gap:8px;flex-wrap:wrap}
 .board-screen details summary{cursor:pointer;font-weight:600}.board-screen details p{margin:8px 0 0;color:var(--muted);line-height:1.45}
 .match-row{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;margin-bottom:6px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:inherit;color:inherit;cursor:pointer}.your-turn{color:var(--accent-strong);font-weight:700}
-.oware-status{min-height:22px;margin:4px 0 10px;text-align:center;color:var(--muted)}.oware-status.good{color:#4f7a48;font-weight:700}
-.oware-board{display:flex;align-items:stretch;gap:6px;padding:10px;border-radius:18px;background:#a8703f;border:3px solid #7d4f2a;box-shadow:inset 0 2px 8px rgba(0,0,0,.25)}
-.oware-rows{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}.oware-row{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-.oware-pit{position:relative;aspect-ratio:1;border:0;border-radius:50%;background:#6b4423;box-shadow:inset 0 3px 6px rgba(0,0,0,.45);padding:0;color:#fff;cursor:default;display:flex;align-items:center;justify-content:center;transition:box-shadow .15s,transform .15s}
-.oware-pit b{position:absolute;right:2px;bottom:0;font-size:12px;line-height:1;background:rgba(0,0,0,.35);border-radius:8px;padding:2px 4px}
-.oware-seeds{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;align-content:center;width:70%}.oware-seeds i{width:7px;height:7px;border-radius:50%;background:#f2e2c0;box-shadow:0 1px 1px rgba(0,0,0,.5)}
-.oware-pit.playable{cursor:pointer;box-shadow:inset 0 3px 6px rgba(0,0,0,.45),0 0 0 3px var(--accent)}.oware-pit.playable:active{transform:scale(.94)}
-.oware-pit.lit{box-shadow:inset 0 3px 6px rgba(0,0,0,.45),0 0 0 3px #ffe08a;transform:scale(1.06)}
-.oware-store{width:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:26px;background:#6b4423;box-shadow:inset 0 3px 6px rgba(0,0,0,.45);color:#fff;text-align:center}
-.oware-store b{font-size:24px;font-family:var(--serif)}.oware-store small{font-size:10px;opacity:.85;max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oware-actions{display:flex;justify-content:center;margin-top:12px}
+.mc-status{min-height:22px;margin:4px 0 10px;text-align:center;color:var(--muted)}.mc-status.good{color:#4f7a48;font-weight:700}
+.mc-board{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;padding:8px;min-height:176px;border-radius:20px;background:#a8703f;border:3px solid #7d4f2a;box-shadow:inset 0 2px 8px rgba(0,0,0,.25)}
+.mc-rows{display:grid;grid-template-rows:auto auto;align-content:center;gap:12px;min-width:0}.mc-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;min-width:0}
+.mc-pit{position:relative;display:block;width:100%;aspect-ratio:1;min-width:0;border:0;border-radius:50%;background:#6b4423;box-shadow:inset 0 3px 7px rgba(0,0,0,.5);padding:0;cursor:default;transition:box-shadow .15s,transform .15s}
+.mc-beads{position:absolute;inset:0;display:block}.mc-beads i{position:absolute;display:block;border-radius:50%;transform:translate(-50%,-50%);box-shadow:inset -1px -2px 2px rgba(0,0,0,.3),0 1px 1px rgba(0,0,0,.5);transition:left .2s,top .2s,width .2s,height .2s}
+.mc-pit.playable{cursor:pointer;box-shadow:inset 0 3px 7px rgba(0,0,0,.5),0 0 0 3px var(--accent)}.mc-pit.playable:active{transform:scale(.95)}
+.mc-pit.lit,.mc-store.lit{box-shadow:inset 0 3px 7px rgba(0,0,0,.5),0 0 0 3px #ffe08a}.mc-pit.lit{transform:scale(1.05)}
+.mc-store{position:relative;display:flex;flex-direction:column;align-items:center;padding:6px 0 4px;border-radius:22px;background:#6b4423;box-shadow:inset 0 3px 7px rgba(0,0,0,.5);color:#fff;text-align:center;min-width:0;overflow:hidden}
+.mc-store .mc-name{font-size:8px;opacity:.85;max-width:42px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mc-store b{font-size:18px;font-family:var(--serif);line-height:1.1}
+.mc-beads.store{position:static;flex:1;display:flex;flex-wrap:wrap-reverse;align-content:flex-start;justify-content:center;gap:2px;width:100%;padding:4px 3px 0;margin-top:3px}
+.mc-beads.store i{position:static;transform:none;width:9px;height:9px;flex:none}
+.mc-actions{display:flex;justify-content:center;margin-top:12px}
